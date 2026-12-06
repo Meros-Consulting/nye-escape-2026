@@ -532,7 +532,7 @@ export default function HostAdminPage() {
             <section className="rounded-2xl border border-white/10 bg-[#141821] p-5">
               <div className="mb-1 inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#E5B85B]">
                 <Sparkles className="h-3.5 w-3.5" />
-                {overview?.health.geminiModel || "gemini-2.5-flash"} · Multimodal
+                {overview?.health.geminiModel || "gemini-4-hydrogen"} · Multimodal
                 Puzzle Drafter
               </div>
               <h2 className="mb-1 text-base font-bold">
@@ -940,7 +940,7 @@ export default function HostAdminPage() {
                 Active AI Model
               </div>
               <div className="font-mono-tabular mt-1 text-sm font-bold text-[#F5F7FA]">
-                {overview?.health.geminiModel || "gemini-2.5-flash"}
+                {overview?.health.geminiModel || "gemini-4-hydrogen"}
               </div>
             </div>
           </section>

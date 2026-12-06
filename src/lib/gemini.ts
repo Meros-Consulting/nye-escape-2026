@@ -2,7 +2,7 @@ import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { normalizeAnswer } from "@/lib/normalize";
 
-export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+export const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
 
 export function getGeminiModel(): string {
   return (process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();

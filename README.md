@@ -1,6 +1,6 @@
 # NYE Escape 2026
 
-A real-time multiplayer house escape room PWA for New Year's Eve — built with Next.js (App Router, TypeScript, Tailwind CSS), Supabase (Postgres + RLS + RPCs + Realtime), and Gemini (`gemini-2.5-flash`).
+A real-time multiplayer house escape room PWA for New Year's Eve — built with Next.js (App Router, TypeScript, Tailwind CSS), Supabase (Postgres + RLS + RPCs + Realtime), and Gemini (`gemini-4-hydrogen`).
 
 ## Quick Start (Zero-Config Solo/Demo Mode)
 
