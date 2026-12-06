@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>NYE Escape — Host Admin, AI Puzzle Generator &amp; Printable QR</title>
+  <style>
+    :root {
+      --bg: #0C0E13;
+      --surface: #141821;
+      --surface-2: #1B202C;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --text: #F5F7FA;
+      --text-muted: #98A2B3;
+      --text-dim: #667085;
+      --gold: #E5B85B;
+      --gold-soft: rgba(229, 184, 91, 0.14);
+      --gold-border: rgba(229, 184, 91, 0.36);
+      --emerald: #34D399;
+      --emerald-soft: rgba(52, 211, 153, 0.14);
+      --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Helvetica Neue", sans-serif;
+      --mono: "SF Mono", ui-monospace, Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 1440px;
+      height: 900px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    .shell {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Top Nav */
+    .topnav {
+      height: 68px;
+      padding: 0 28px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(20, 24, 33, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--gold-soft);
+      border: 1px solid var(--gold-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--gold);
+    }
+
+    .brand-title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .badge-admin {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 4px 9px;
+      border-radius: 99px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      background: var(--bg);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .tab {
+      padding: 8px 16px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .tab.active {
+      background: var(--surface-2);
+      color: var(--text);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    }
+
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .pin-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--emerald);
+      background: var(--emerald-soft);
+      padding: 6px 12px;
+      border-radius: 99px;
+    }
+
+    .btn-outline {
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* 3-Column Clean Workspace */
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 270px 1fr 390px;
+      min-height: 0;
+    }
+
+    /* Left Sidebar: Rooms */
+    .sidebar {
+      border-right: 1px solid var(--border);
+      padding: 24px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: rgba(16, 19, 26, 0.5);
+    }
+
+    .sec-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      padding: 0 8px 6px;
+    }
+
+    .room-item {
+      padding: 13px 14px;
+      border-radius: 14px;
+      border: 1px solid transparent;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .room-item.active {
+      background: var(--surface);
+      border-color: var(--gold-border);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    }
+
+    .room-item-title {
+      font-size: 14.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .room-item-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .status-pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-muted);
+    }
+
+    .status-pill.live {
+      background: var(--emerald-soft);
+      color: var(--emerald);
+    }
+
+    .routing-card {
+      margin-top: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 16px;
+    }
+
+    .routing-head {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--gold);
+      margin-bottom: 6px;
+    }
+
+    .routing-copy {
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--text-muted);
+    }
+
+    /* Center Column: AI Photo Generator + Tasks */
+    .center {
+      padding: 26px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      overflow: hidden;
+    }
+
+    .center-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .center-title {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+
+    .center-sub {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .code-badge {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 10px;
+    }
+
+    /* AI Photo Generator Card */
+    .ai-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 18px 20px;
+      display: grid;
+      grid-template-columns: 200px 1fr;
+      gap: 20px;
+      align-items: center;
+    }
+
+    .photo-preview {
+      width: 200px;
+      height: 134px;
+      border-radius: 14px;
+      border: 1px solid var(--border-strong);
+      overflow: hidden;
+      position: relative;
+      background: #161A24;
+    }
+
+    .photo-tag {
+      position: absolute;
+      bottom: 8px;
+      left: 8px;
+      font-size: 10.5px;
+      font-weight: 600;
+      background: rgba(12, 14, 19, 0.85);
+      color: var(--text);
+      padding: 3px 8px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+    }
+
+    .ai-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin-bottom: 6px;
+    }
+
+    .ai-heading {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .ai-desc {
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+
+    .ai-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn-gold {
+      height: 38px;
+      padding: 0 16px;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #EFC56E 0%, #DCA847 100%);
+      color: #14110A;
+      font-size: 13px;
+      font-weight: 700;
+      border: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    /* Tasks List */
+    .tasks-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .tasks-list {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .task-row {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 15px 18px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .task-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--gold);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .task-body {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .task-name {
+      font-size: 14.5px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .task-clue {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      line-height: 1.45;
+      margin-bottom: 9px;
+    }
+
+    .ans-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .ans-pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--emerald);
+      background: var(--emerald-soft);
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
+    .ans-pill.neutral {
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    /* Right Column: Printable A4 QR Poster Preview */
+    .right-panel {
+      border-left: 1px solid var(--border);
+      padding: 26px 26px;
+      background: rgba(16, 19, 26, 0.55);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .right-head {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+
+    .poster-sheet {
+      width: 312px;
+      background: #FFFFFF;
+      color: #0F172A;
+      border-radius: 16px;
+      padding: 28px 26px 26px;
+      box-shadow: 0 28px 60px rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+
+    .poster-eyebrow {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #64748B;
+      margin-bottom: 6px;
+    }
+
+    .poster-room {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: #0C0E13;
+      margin-bottom: 4px;
+    }
+
+    .poster-sub {
+      font-size: 12px;
+      color: #64748B;
+      margin-bottom: 20px;
+    }
+
+    .qr-frame {
+      padding: 14px;
+      border-radius: 16px;
+      border: 2px solid #0C0E13;
+      background: #FFFFFF;
+      margin-bottom: 18px;
+    }
+
+    .poster-scan {
+      font-size: 13px;
+      font-weight: 600;
+      color: #1E293B;
+      margin-bottom: 14px;
+    }
+
+    .poster-pin-box {
+      width: 100%;
+      border-top: 1px dashed #CBD5E1;
+      padding-top: 14px;
+    }
+
+    .poster-pin-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #64748B;
+      margin-bottom: 4px;
+    }
+
+    .poster-pin {
+      font-family: var(--mono);
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: 0.22em;
+      color: #0C0E13;
+      padding-left: 6px;
+    }
+
+    .print-actions {
+      width: 100%;
+      margin-top: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .btn-print {
+      width: 100%;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(180deg, #EFC56E 0%, #DCA847 100%);
+      color: #14110A;
+      font-size: 14px;
+      font-weight: 700;
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn-secondary {
+      width: 100%;
+      height: 40px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .media-note {
+      width: 100%;
+      margin-top: auto;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- Top Header -->
+    <header class="topnav">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4L12 2z"/></svg>
+        </div>
+        <span class="brand-title">NYE Escape</span>
+        <span class="badge-admin">Host Admin</span>
+      </div>
+
+      <div class="tabs">
+        <div class="tab active">Rooms &amp; AI Puzzles</div>
+        <div class="tab">Live Control</div>
+        <div class="tab">Pre-Game Check</div>
+        <div class="tab">Print</div>
+      </div>
+
+      <div class="nav-right">
+        <span class="pin-chip">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+          Host session
+        </span>
+        <div class="btn-outline">Open TV Cast ↗</div>
+      </div>
+    </header>
+
+    <!-- Main 3-Column Workspace -->
+    <div class="workspace">
+      <!-- Left: 4 Rooms -->
+      <aside class="sidebar">
+        <div class="sec-label">House Rooms (4)</div>
+
+        <div class="room-item active">
+          <div>
+            <div class="room-item-title">The Kitchen</div>
+            <div class="room-item-sub">4 tasks · PIN 4821</div>
+          </div>
+          <span class="status-pill live">Live</span>
+        </div>
+
+        <div class="room-item">
+          <div>
+            <div class="room-item-title">The Plug</div>
+            <div class="room-item-sub">Playroom / Snug · 7390</div>
+          </div>
+          <span class="status-pill">AI Ready</span>
+        </div>
+
+        <div class="room-item">
+          <div>
+            <div class="room-item-title">The Green Room</div>
+            <div class="room-item-sub">PIN 5164</div>
+          </div>
+          <span class="status-pill">AI Ready</span>
+        </div>
+
+        <div class="room-item">
+          <div>
+            <div class="room-item-title">The Great Hall</div>
+            <div class="room-item-sub">PIN 9026</div>
+          </div>
+          <span class="status-pill">AI Ready</span>
+        </div>
+
+        <div class="routing-card">
+          <div class="routing-head">Staggered Round-Robin On</div>
+          <p class="routing-copy">
+            New teams automatically rotate starting rooms across all 4 doorways to prevent crowding.
+          </p>
+        </div>
+      </aside>
+
+      <!-- Center: AI Generator + 4 Kitchen Tasks -->
+      <main class="center">
+        <div class="center-header">
+          <div>
+            <h1 class="center-title">The Kitchen</h1>
+            <div class="center-sub">Slug: <span style="font-family:var(--mono)">the-kitchen</span> · Pre-seeded NYE 2026 room</div>
+          </div>
+          <div class="code-badge">Reward: Animated Celebration Card</div>
+        </div>
+
+        <!-- Multimodal AI Room Photo Analyzer -->
+        <section class="ai-card">
+          <!-- Minimalist architectural SVG preview of The Kitchen -->
+          <div class="photo-preview">
+            <svg width="200" height="134" viewBox="0 0 200 134" fill="none">
+              <rect width="200" height="134" fill="#181D29"/>
+              <!-- Arched window with warm fairy lights -->
+              <path d="M18 96V42C18 27 32 18 46 18C60 18 74 27 74 42V96H18Z" fill="#0F131C" stroke="#2D3748" stroke-width="2"/>
+              <line x1="46" y1="18" x2="46" y2="96" stroke="#2D3748" stroke-width="1.5"/>
+              <line x1="18" y1="58" x2="74" y2="58" stroke="#2D3748" stroke-width="1.5"/>
+              <circle cx="28" cy="30" r="2" fill="#E5B85B"/>
+              <circle cx="38" cy="24" r="2" fill="#E5B85B"/>
+              <circle cx="54" cy="24" r="2" fill="#E5B85B"/>
+              <circle cx="64" cy="30" r="2" fill="#E5B85B"/>
+              <!-- Extractor hood & CUISINE wooden sign -->
+              <path d="M98 14H174L184 44H88L98 14Z" fill="#232938" stroke="#333C52"/>
+              <rect x="108" y="48" width="56" height="14" rx="3" fill="#5C442E"/>
+              <text x="136" y="58" text-anchor="middle" fill="#F4DFB6" font-family="monospace" font-size="8" font-weight="700">CUISINE</text>
+              <!-- Range cooker + Orange & White casserole pots -->
+              <rect x="92" y="88" width="88" height="46" rx="4" fill="#252B3B" stroke="#364057"/>
+              <rect x="102" y="75" width="26" height="13" rx="3" fill="#E05A3F"/>
+              <rect x="100" y="73" width="30" height="3" rx="1.5" fill="#F07358"/>
+              <rect x="142" y="75" width="26" height="13" rx="3" fill="#E2E8F0"/>
+              <rect x="140" y="73" width="30" height="3" rx="1.5" fill="#FFFFFF"/>
+            </svg>
+            <span class="photo-tag">2 room photos</span>
+          </div>
+
+          <div>
+            <div class="ai-eyebrow">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4L12 2z"/></svg>
+              Gemini 2.5 Flash · Multimodal Puzzle Engine
+            </div>
+            <div class="ai-heading">Analyze Room Photos for Zero-Prop Puzzles</div>
+            <p class="ai-desc">
+              Generates 3–5 physical observation puzzles, normalized answer variants, and 3-tier progressive hints from uploaded room photos.
+            </p>
+            <div class="ai-actions">
+              <button class="btn-gold" type="button">Regenerate Puzzles</button>
+              <div class="btn-outline">Upload Room Photos</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Pre-Seeded Tasks -->
+        <div class="tasks-header">
+          <div class="sec-label" style="padding:0">Active Tasks (4)</div>
+          <span style="font-size:12px; color:var(--text-muted)">Drag to reorder · Auto-normalized answers</span>
+        </div>
+
+        <div class="tasks-list">
+          <div class="task-row">
+            <div class="task-num">01</div>
+            <div class="task-body">
+              <div class="task-name">The Fridge Magnets &amp; The Elements</div>
+              <div class="task-clue">Silver magnet SIX above water dispenser → Element 6 (C) + Knossos magnet near "Notes For Old Beans".</div>
+              <div class="ans-pills">
+                <span class="ans-pill">CKNOSSOS</span>
+                <span class="ans-pill">C-KNOSSOS</span>
+                <span class="ans-pill">CARBONKNOSSOS</span>
+                <span class="ans-pill neutral">3 hints</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="task-row">
+            <div class="task-num">02</div>
+            <div class="task-body">
+              <div class="task-name">The Hearth &amp; The Casseroles</div>
+              <div class="task-clue">Wooden sign CUISINE under extractor hood + two lidded pots on range cooker from left to right.</div>
+              <div class="ans-pills">
+                <span class="ans-pill">CUISINEORANGEWHITE</span>
+                <span class="ans-pill">CUISINEREDWHITE</span>
+                <span class="ans-pill neutral" style="color:#FBBF24; background:rgba(251,191,36,0.12)">⚠ Check pots on night</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="task-row">
+            <div class="task-num">03</div>
+            <div class="task-body">
+              <div class="task-name">The Arched Windows &amp; The Lawn Game</div>
+              <div class="task-clue">Croquet set next to cream cabinet by fairy-lit arched windows + number of balls in the stand (2).</div>
+              <div class="ans-pills">
+                <span class="ans-pill">CROQUET2</span>
+                <span class="ans-pill">CROQUET 2</span>
+                <span class="ans-pill">CROQUET TWO</span>
+                <span class="ans-pill neutral" style="color:#FBBF24; background:rgba(251,191,36,0.12)">⚠ Verified count</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="task-row">
+            <div class="task-num">04</div>
+            <div class="task-body">
+              <div class="task-name">The Midnight Countdown Lock</div>
+              <div class="task-clue">3-digit code: angel wings in middle window (2), upper cupboard handles (2), drawer cup-handles (4).</div>
+              <div class="ans-pills">
+                <span class="ans-pill">224</span>
+                <span class="ans-pill neutral">3-digit keypad</span>
+                <span class="ans-pill neutral">Room finale</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right: Printable A4 QR Poster Live Preview -->
+      <aside class="right-panel">
+        <div class="right-head">
+          <div class="sec-label" style="padding:0">Printable A4 Doorway Poster</div>
+          <span style="font-family:var(--mono); font-size:11px; color:var(--text-muted)">210 × 297mm</span>
+        </div>
+
+        <div class="poster-sheet">
+          <div class="poster-eyebrow">NYE Escape 2026 · Room 01</div>
+          <div class="poster-room">THE KITCHEN</div>
+          <div class="poster-sub">Doorway Entry Gate · Anti-Skip Verified</div>
+
+          <!-- Crisp Authentic-Structure Vector QR Code -->
+          <div class="qr-frame">
+            <svg width="168" height="168" viewBox="0 0 21 21" shape-rendering="crispEdges">
+              <rect width="21" height="21" fill="#FFFFFF"/>
+              <!-- Top-left finder -->
+              <path d="M0 0h7v7H0z M1 1v5h5V1z M2 2h3v3H2z" fill="#0C0E13" fill-rule="evenodd"/>
+              <!-- Top-right finder -->
+              <path d="M14 0h7v7h-7z M15 1v5h5V1z M16 2h3v3h-3z" fill="#0C0E13" fill-rule="evenodd"/>
+              <!-- Bottom-left finder -->
+              <path d="M0 14h7v7H0z M1 15v5h5v-5z M2 16h3v3H2z" fill="#0C0E13" fill-rule="evenodd"/>
+              <!-- Timing & Data modules -->
+              <rect x="8" y="0" width="1" height="2" fill="#0C0E13"/>
+              <rect x="10" y="1" width="2" height="1" fill="#0C0E13"/>
+              <rect x="12" y="0" width="1" height="3" fill="#0C0E13"/>
+              <rect x="8" y="3" width="3" height="1" fill="#0C0E13"/>
+              <rect x="9" y="5" width="1" height="2" fill="#0C0E13"/>
+              <rect x="11" y="4" width="2" height="2" fill="#0C0E13"/>
+              <rect x="8" y="6" width="1" height="1" fill="#0C0E13"/>
+              <rect x="10" y="6" width="1" height="1" fill="#0C0E13"/>
+              <rect x="12" y="6" width="1" height="1" fill="#0C0E13"/>
+              <rect x="0" y="8" width="2" height="1" fill="#0C0E13"/>
+              <rect x="3" y="8" width="2" height="2" fill="#0C0E13"/>
+              <rect x="6" y="8" width="1" height="1" fill="#0C0E13"/>
+              <rect x="6" y="10" width="1" height="1" fill="#0C0E13"/>
+              <rect x="6" y="12" width="1" height="1" fill="#0C0E13"/>
+              <rect x="1" y="10" width="2" height="2" fill="#0C0E13"/>
+              <rect x="4" y="11" width="1" height="2" fill="#0C0E13"/>
+              <rect x="8" y="8" width="2" height="2" fill="#0C0E13"/>
+              <rect x="11" y="8" width="2" height="1" fill="#0C0E13"/>
+              <rect x="14" y="8" width="3" height="1" fill="#0C0E13"/>
+              <rect x="18" y="8" width="2" height="2" fill="#0C0E13"/>
+              <rect x="9" y="11" width="3" height="2" fill="#0C0E13"/>
+              <rect x="13" y="10" width="2" height="2" fill="#0C0E13"/>
+              <rect x="16" y="10" width="1" height="3" fill="#0C0E13"/>
+              <rect x="19" y="11" width="2" height="1" fill="#0C0E13"/>
+              <rect x="8" y="14" width="1" height="3" fill="#0C0E13"/>
+              <rect x="10" y="14" width="2" height="1" fill="#0C0E13"/>
+              <rect x="13" y="13" width="2" height="2" fill="#0C0E13"/>
+              <rect x="17" y="13" width="3" height="1" fill="#0C0E13"/>
+              <rect x="10" y="16" width="3" height="2" fill="#0C0E13"/>
+              <rect x="15" y="15" width="2" height="2" fill="#0C0E13"/>
+              <rect x="18" y="15" width="2" height="3" fill="#0C0E13"/>
+              <rect x="8" y="19" width="2" height="2" fill="#0C0E13"/>
+              <rect x="11" y="19" width="1" height="2" fill="#0C0E13"/>
+              <rect x="14" y="18" width="3" height="1" fill="#0C0E13"/>
+              <rect x="13" y="20" width="2" height="1" fill="#0C0E13"/>
+              <rect x="16" y="20" width="2" height="1" fill="#0C0E13"/>
+              <rect x="19" y="19" width="2" height="2" fill="#0C0E13"/>
+            </svg>
+          </div>
+
+          <div class="poster-scan">Scan with NYE Escape or Phone Camera</div>
+
+          <div class="poster-pin-box">
+            <div class="poster-pin-label">Backup Entry Code</div>
+            <div class="poster-pin">4821</div>
+          </div>
+        </div>
+
+        <div class="print-actions">
+          <button class="btn-print" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            Print All 4 A4 Posters
+          </button>
+          <div class="btn-secondary">Copy Deep Link (/enter/the-kitchen)</div>
+        </div>
+
+        <div class="media-note">
+          <span>Reward Card Copy</span>
+          <span style="color:var(--gold); font-weight:600">Edit Celebration Card</span>
+        </div>
+      </aside>
+    </div>
+  </div>
+</body>
+</html>

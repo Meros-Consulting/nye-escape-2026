@@ -1,0 +1,284 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { ArrowRight, Sparkles, Users } from "lucide-react";
+import { unlockAudio } from "@/lib/audio";
+import {
+  clearPlayerSession,
+  getOrCreateDeviceId,
+  loadPlayerSession,
+  savePlayerSession,
+} from "@/lib/session";
+import { getGameStore } from "@/lib/store";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
+import type { PlayerSession } from "@/types/game";
+
+export default function LobbyPage() {
+  const router = useRouter();
+  const [tab, setTab] = useState<"create" | "join">("create");
+  const [nickname, setNickname] = useState("");
+  const [teamName, setTeamName] = useState("");
+  const [teamCode, setTeamCode] = useState("");
+  const [rejoin, setRejoin] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [existingSession, setExistingSession] = useState<PlayerSession | null>(
+    null,
+  );
+  const [isSoloDemo, setIsSoloDemo] = useState(false);
+
+  useEffect(() => {
+    setExistingSession(loadPlayerSession());
+    setIsSoloDemo(!isSupabaseConfigured());
+  }, []);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    unlockAudio();
+    if (!nickname.trim() || busy) return;
+
+    setBusy(true);
+    setError(null);
+    try {
+      const store = getGameStore();
+      const deviceId = getOrCreateDeviceId();
+
+      const session =
+        tab === "create"
+          ? await store.createTeam({
+              teamName: teamName.trim() || `${nickname.trim()}'s Team`,
+              nickname: nickname.trim(),
+              deviceId,
+            })
+          : await store.joinTeam({
+              teamCode: teamCode.trim().toUpperCase(),
+              nickname: nickname.trim(),
+              deviceId,
+              rejoin,
+            });
+
+      savePlayerSession(session);
+      router.push("/play");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not enter game.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main className="safe-top safe-bottom mx-auto flex min-h-dvh w-full max-w-md flex-col justify-between px-5 pb-6">
+      <div className="pt-4">
+        <div className="mb-8 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#E5B85B]/40 bg-[#E5B85B]/15 text-[#E5B85B]">
+              <Sparkles className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#E5B85B]">
+                House Escape Room
+              </div>
+              <h1 className="text-xl font-extrabold tracking-tight">
+                NYE Escape 2026
+              </h1>
+            </div>
+          </div>
+          {isSoloDemo && (
+            <span className="rounded-full border border-white/10 bg-[#141821] px-2.5 py-1 text-[11px] font-medium text-[#98A2B3]">
+              Solo / Demo
+            </span>
+          )}
+        </div>
+
+        {existingSession && (
+          <div className="mb-5 flex items-center justify-between gap-3 rounded-2xl border border-[#34D399]/30 bg-[#34D399]/10 p-4">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold uppercase tracking-wider text-[#34D399]">
+                Active Team Found
+              </div>
+              <div className="truncate text-sm font-bold text-[#F5F7FA]">
+                {existingSession.teamName}{" "}
+                <span className="font-mono-tabular font-normal text-[#98A2B3]">
+                  ({existingSession.teamCode})
+                </span>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <Link
+                href="/play"
+                onClick={() => unlockAudio()}
+                className="btn-gold flex h-11 items-center rounded-xl px-4 text-xs font-bold"
+              >
+                Resume
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  clearPlayerSession();
+                  setExistingSession(null);
+                }}
+                className="h-11 rounded-xl border border-white/10 bg-[#141821] px-3 text-xs text-[#98A2B3]"
+              >
+                Leave
+              </button>
+            </div>
+          </div>
+        )}
+
+        <section className="rounded-[24px] border border-white/10 bg-[#141821] p-6 shadow-2xl">
+          {/* Segmented Create / Join Switch */}
+          <div className="mb-6 grid grid-cols-2 gap-1.5 rounded-2xl border border-white/8 bg-[#0C0E13] p-1">
+            <button
+              type="button"
+              onClick={() => {
+                setTab("create");
+                setError(null);
+              }}
+              className={`min-h-11 rounded-xl text-sm font-semibold transition ${
+                tab === "create"
+                  ? "bg-[#1B202C] text-[#F5F7FA] shadow"
+                  : "text-[#98A2B3]"
+              }`}
+            >
+              Create Team
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTab("join");
+                setError(null);
+              }}
+              className={`min-h-11 rounded-xl text-sm font-semibold transition ${
+                tab === "join"
+                  ? "bg-[#1B202C] text-[#F5F7FA] shadow"
+                  : "text-[#98A2B3]"
+              }`}
+            >
+              Join / Rejoin
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="nickname"
+                className="text-xs font-semibold uppercase tracking-wider text-[#98A2B3]"
+              >
+                Your Nickname
+              </label>
+              <input
+                id="nickname"
+                type="text"
+                required
+                maxLength={24}
+                autoComplete="given-name"
+                value={nickname}
+                onChange={(e) => setNickname(e.target.value)}
+                placeholder="e.g. Maya"
+                className="h-14 w-full rounded-2xl border border-white/12 bg-[#1B202C] px-4 text-base text-[#F5F7FA] placeholder:text-[#667085] focus:border-[#E5B85B] focus:outline-none focus:ring-4 focus:ring-[#E5B85B]/15"
+              />
+            </div>
+
+            {tab === "create" ? (
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="team-name"
+                  className="text-xs font-semibold uppercase tracking-wider text-[#98A2B3]"
+                >
+                  Team Name
+                </label>
+                <input
+                  id="team-name"
+                  type="text"
+                  maxLength={32}
+                  autoComplete="off"
+                  value={teamName}
+                  onChange={(e) => setTeamName(e.target.value)}
+                  placeholder="e.g. Team Starlight"
+                  className="h-14 w-full rounded-2xl border border-white/12 bg-[#1B202C] px-4 text-base text-[#F5F7FA] placeholder:text-[#667085] focus:border-[#E5B85B] focus:outline-none focus:ring-4 focus:ring-[#E5B85B]/15"
+                />
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="team-code"
+                    className="text-xs font-semibold uppercase tracking-wider text-[#98A2B3]"
+                  >
+                    4-Letter Team Code
+                  </label>
+                  <input
+                    id="team-code"
+                    type="text"
+                    required
+                    maxLength={4}
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    value={teamCode}
+                    onChange={(e) =>
+                      setTeamCode(
+                        e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""),
+                      )
+                    }
+                    placeholder="STAR"
+                    className="font-mono-tabular h-14 w-full rounded-2xl border border-white/12 bg-[#1B202C] px-4 text-center text-xl font-bold tracking-[0.25em] text-[#F5F7FA] placeholder:text-[#667085] focus:border-[#E5B85B] focus:outline-none focus:ring-4 focus:ring-[#E5B85B]/15"
+                  />
+                </div>
+                <label className="flex cursor-pointer items-center gap-2.5 text-xs text-[#98A2B3]">
+                  <input
+                    type="checkbox"
+                    checked={rejoin}
+                    onChange={(e) => setRejoin(e.target.checked)}
+                    className="h-4 w-4 rounded border-white/20 bg-[#1B202C] accent-[#E5B85B]"
+                  />
+                  Rejoining on a different browser with my existing nickname
+                </label>
+              </>
+            )}
+
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-[#F87171]/35 bg-[#F87171]/10 px-3.5 py-2.5 text-sm text-[#FCA5A5]"
+              >
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={
+                busy ||
+                !nickname.trim() ||
+                (tab === "join" && teamCode.trim().length < 4)
+              }
+              className="btn-gold mt-1 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl text-base font-bold transition"
+            >
+              {busy
+                ? "Entering..."
+                : tab === "create"
+                  ? "Create Team & Start"
+                  : "Join Team"}
+              <ArrowRight className="h-5 w-5" />
+            </button>
+          </form>
+        </section>
+      </div>
+
+      <footer className="mt-6 flex flex-col gap-2 text-center text-xs text-[#98A2B3]">
+        <p className="inline-flex items-center justify-center gap-1.5">
+          <Users className="h-3.5 w-3.5 text-[#E5B85B]" />
+          Play in Safari or Chrome · Sound on? Check your silent switch
+        </p>
+        {isSoloDemo && (
+          <p className="text-[11px] text-[#667085]">
+            Running in single-device Solo/Demo mode. Configure Supabase env vars
+            for real-time multi-phone sync.
+          </p>
+        )}
+      </footer>
+    </main>
+  );
+}

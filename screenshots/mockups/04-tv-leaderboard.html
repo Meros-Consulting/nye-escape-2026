@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>NYE Escape — 16:9 TV Cast Leaderboard &amp; Room Occupancy</title>
+  <style>
+    :root {
+      --bg: #0B0D12;
+      --surface: #141821;
+      --surface-2: #1A202D;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #F5F7FA;
+      --text-muted: #98A2B3;
+      --text-dim: #667085;
+      --gold: #E5B85B;
+      --gold-soft: rgba(229, 184, 91, 0.14);
+      --gold-border: rgba(229, 184, 91, 0.42);
+      --emerald: #34D399;
+      --emerald-soft: rgba(52, 211, 153, 0.14);
+      --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Helvetica Neue", sans-serif;
+      --mono: "SF Mono", ui-monospace, Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 1600px;
+      height: 900px;
+      background:
+        radial-gradient(900px 420px at 78% -80px, rgba(229, 184, 91, 0.11), transparent 68%),
+        radial-gradient(640px 360px at 14% 100%, rgba(52, 211, 153, 0.06), transparent 68%),
+        var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    .tv {
+      width: 100%;
+      height: 100%;
+      padding: 36px 48px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    /* TV Header */
+    .tv-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .diamond {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: var(--gold-soft);
+      border: 1px solid var(--gold-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--gold);
+    }
+
+    .tv-title {
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--emerald);
+      background: var(--emerald-soft);
+      padding: 7px 14px;
+      border-radius: 99px;
+    }
+
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+    }
+
+    .countdown-box {
+      text-align: right;
+    }
+
+    .countdown-label {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+
+    .countdown-time {
+      font-family: var(--mono);
+      font-size: 44px;
+      line-height: 1;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.03em;
+      color: var(--gold);
+    }
+
+    /* Main Split Grid */
+    .grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1.48fr 1fr;
+      gap: 32px;
+      min-height: 0;
+    }
+
+    .panel {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-height: 0;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+
+    .panel-title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .panel-meta {
+      font-size: 13px;
+      color: var(--text-dim);
+    }
+
+    /* Team Leaderboard Rows */
+    .standings {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+      justify-content: space-between;
+    }
+
+    .team-card {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 20px 26px;
+      display: grid;
+      grid-template-columns: 56px 1.25fr 1fr 124px;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .team-card.first {
+      background: linear-gradient(120deg, rgba(229, 184, 91, 0.12) 0%, rgba(20, 24, 33, 0.96) 52%);
+      border-color: var(--gold-border);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.35);
+    }
+
+    .rank {
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--mono);
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--text-muted);
+    }
+
+    .first .rank {
+      background: var(--gold);
+      color: #14110A;
+      border-color: transparent;
+    }
+
+    .t-name-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 5px;
+    }
+
+    .t-name {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .t-code {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.06);
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
+    .t-location {
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+
+    .t-location strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .prog-col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .prog-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .prog-top strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .bar-track {
+      height: 8px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: var(--emerald);
+    }
+
+    .first .bar-fill {
+      background: linear-gradient(90deg, #E5B85B, #34D399);
+    }
+
+    .time-col {
+      text-align: right;
+    }
+
+    .elapsed {
+      font-family: var(--mono);
+      font-size: 26px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.01em;
+    }
+
+    .penalty {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .penalty.has { color: #FBBF24; }
+
+    /* Room Occupancy 2x2 Grid */
+    .rooms-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .occ-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 24px 24px 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .occ-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+
+    .occ-num {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: var(--gold);
+      margin-bottom: 6px;
+    }
+
+    .occ-name {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .occ-sub {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .occ-badge {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--emerald);
+      background: var(--emerald-soft);
+      padding: 5px 10px;
+      border-radius: 99px;
+      white-space: nowrap;
+    }
+
+    .occ-occupant {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+
+    .occ-team {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 3px;
+    }
+
+    .occ-task {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* Bottom Single-Line Live Ticker */
+    .ticker {
+      height: 58px;
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 0 22px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      overflow: hidden;
+    }
+
+    .ticker-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--gold);
+      background: var(--gold-soft);
+      padding: 6px 11px;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+
+    .ticker-items {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      font-size: 15px;
+      color: #CBD5E1;
+      white-space: nowrap;
+    }
+
+    .ticker-time {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--text-dim);
+      margin-right: 7px;
+    }
+
+    .ticker-sep {
+      color: rgba(255, 255, 255, 0.18);
+    }
+
+    .broadcast-pill {
+      margin-left: auto;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--gold);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="tv">
+    <!-- Header -->
+    <header class="tv-header">
+      <div class="brand-group">
+        <div class="diamond">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4L12 2z"/></svg>
+        </div>
+        <div class="tv-title">NYE Escape 2026</div>
+        <span class="live-pill"><span class="live-dot"></span>Live Cast</span>
+      </div>
+
+      <div class="countdown-box">
+        <div class="countdown-label">Countdown to Midnight</div>
+        <div class="countdown-time">01:14:28</div>
+      </div>
+    </header>
+
+    <!-- Main Split: Leaderboard + Room Occupancy -->
+    <div class="grid">
+      <!-- Left: Team Standings (3 Teams · 12 Guests · Progress Only, No Stressful Clocks) -->
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Team Progress</div>
+          <div class="panel-meta">3 active teams · 12 guests playing · Times revealed at podium</div>
+        </div>
+
+        <div class="standings">
+          <div class="team-card first">
+            <div class="rank">1</div>
+            <div>
+              <div class="t-name-row">
+                <span class="t-name">Team Starlight</span>
+                <span class="t-code">STAR</span>
+              </div>
+              <div class="t-location">Now in <strong>The Plug</strong> · 4 players</div>
+            </div>
+            <div class="prog-col">
+              <div class="prog-top"><span>Overall progress</span><strong>7 / 16 tasks</strong></div>
+              <div class="bar-track"><div class="bar-fill" style="width:44%"></div></div>
+            </div>
+            <div class="time-col">
+              <div class="elapsed" style="color:var(--gold)">1 / 4</div>
+              <div class="penalty">rooms cleared</div>
+            </div>
+          </div>
+
+          <div class="team-card">
+            <div class="rank">2</div>
+            <div>
+              <div class="t-name-row">
+                <span class="t-name">Midnight Owls</span>
+                <span class="t-code">OWLS</span>
+              </div>
+              <div class="t-location">Now in <strong>The Green Room</strong> · 4 players</div>
+            </div>
+            <div class="prog-col">
+              <div class="prog-top"><span>Overall progress</span><strong>6 / 16 tasks</strong></div>
+              <div class="bar-track"><div class="bar-fill" style="width:38%"></div></div>
+            </div>
+            <div class="time-col">
+              <div class="elapsed">1 / 4</div>
+              <div class="penalty">rooms cleared</div>
+            </div>
+          </div>
+
+          <div class="team-card">
+            <div class="rank">3</div>
+            <div>
+              <div class="t-name-row">
+                <span class="t-name">Champagne Supernova</span>
+                <span class="t-code">FIZZ</span>
+              </div>
+              <div class="t-location">Now in <strong>The Kitchen</strong> · 4 players</div>
+            </div>
+            <div class="prog-col">
+              <div class="prog-top"><span>Overall progress</span><strong>3 / 16 tasks</strong></div>
+              <div class="bar-track"><div class="bar-fill" style="width:20%"></div></div>
+            </div>
+            <div class="time-col">
+              <div class="elapsed">0 / 4</div>
+              <div class="penalty">on Task 4/4</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: 4-Room Live Occupancy (3 Teams + 1 Always-Free Room) -->
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Live Room Occupancy</div>
+          <div class="panel-meta">Dynamic routing · Always 1 room free</div>
+        </div>
+
+        <div class="rooms-grid">
+          <div class="occ-card">
+            <div class="occ-top">
+              <div>
+                <div class="occ-num">ROOM 01</div>
+                <div class="occ-name">The Kitchen</div>
+                <div class="occ-sub">4 tasks</div>
+              </div>
+              <span class="occ-badge">1 team</span>
+            </div>
+            <div class="occ-occupant">
+              <div class="occ-team">Champagne Supernova</div>
+              <div class="occ-task">On Task 4 · Midnight Countdown Lock</div>
+            </div>
+          </div>
+
+          <div class="occ-card">
+            <div class="occ-top">
+              <div>
+                <div class="occ-num">ROOM 02</div>
+                <div class="occ-name">The Plug</div>
+                <div class="occ-sub">Playroom / Snug</div>
+              </div>
+              <span class="occ-badge">1 team</span>
+            </div>
+            <div class="occ-occupant">
+              <div class="occ-team">Team Starlight</div>
+              <div class="occ-task">On Task 3 · Active</div>
+            </div>
+          </div>
+
+          <div class="occ-card">
+            <div class="occ-top">
+              <div>
+                <div class="occ-num">ROOM 03</div>
+                <div class="occ-name">The Green Room</div>
+                <div class="occ-sub">4 tasks</div>
+              </div>
+              <span class="occ-badge">1 team</span>
+            </div>
+            <div class="occ-occupant">
+              <div class="occ-team">Midnight Owls</div>
+              <div class="occ-task">On Task 2 · Active</div>
+            </div>
+          </div>
+
+          <div class="occ-card" style="border-style:dashed; border-color:rgba(255,255,255,0.14)">
+            <div class="occ-top">
+              <div>
+                <div class="occ-num">ROOM 04</div>
+                <div class="occ-name">The Great Hall</div>
+                <div class="occ-sub">4 tasks</div>
+              </div>
+              <span class="occ-badge" style="color:var(--text-muted); background:rgba(255,255,255,0.06)">Open</span>
+            </div>
+            <div class="occ-occupant" style="background:rgba(255,255,255,0.02)">
+              <div class="occ-team" style="color:var(--text-muted); font-weight:600">Ready for next team</div>
+              <div class="occ-task">No waiting or room sharing</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Subtle Live Ticker + Host Broadcast -->
+    <footer class="ticker">
+      <span class="ticker-label">Live Feed</span>
+      <div class="ticker-items">
+        <span><span class="ticker-time">22:45</span><strong>Team Starlight</strong> escaped The Kitchen</span>
+        <span class="ticker-sep">•</span>
+        <span><span class="ticker-time">22:44</span><strong>Champagne Supernova</strong> solved <em>Arched Windows &amp; Lawn Game</em></span>
+      </div>
+      <div class="broadcast-pill">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        Host: Prosecco topped up at the bar between rooms!
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

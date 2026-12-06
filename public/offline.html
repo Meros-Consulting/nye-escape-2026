@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Offline — NYE Escape 2026</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background: #0C0E13;
+      color: #F5F7FA;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+    .card {
+      max-width: 360px;
+      background: #141821;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 24px;
+      padding: 32px 24px;
+    }
+    h1 { font-size: 22px; margin: 0 0 10px; }
+    p { font-size: 14px; line-height: 1.6; color: #98A2B3; margin: 0 0 22px; }
+    button {
+      width: 100%;
+      height: 50px;
+      border: none;
+      border-radius: 14px;
+      background: #E5B85B;
+      color: #14110A;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Reconnecting to Wi-Fi</h1>
+    <p>NYE Escape needs a Wi-Fi or mobile signal to sync answers with your team. Your progress is safe.</p>
+    <button onclick="window.location.reload()">Try Again</button>
+  </div>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "packageId": "com.nyeescape.app",
+  "host": "nye-escape.netlify.app",
+  "name": "NYE Escape 2026",
+  "launcherName": "NYE Escape",
+  "display": "standalone",
+  "themeColor": "#0C0E13",
+  "navigationColor": "#0C0E13",
+  "backgroundColor": "#0C0E13",
+  "startUrl": "/play?source=twa",
+  "iconUrl": "https://nye-escape.netlify.app/icons/icon-512.png",
+  "maskableIconUrl": "https://nye-escape.netlify.app/icons/icon-maskable-512.png",
+  "orientation": "portrait"
+}
