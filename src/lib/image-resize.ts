@@ -6,12 +6,13 @@ export interface ResizedPhoto {
 }
 
 /**
- * Resizes an uploaded room photo client-side to <= 1600px on its longest edge
- * as JPEG (quality 0.82) so uploads stay fast over home Wi-Fi and within API limits.
+ * Resizes an uploaded room photo client-side to <= 1024px on its longest edge
+ * as JPEG (quality 0.72) so 5-6 photos upload quickly and stay well within
+ * Netlify's function payload and timeout limits.
  */
 export async function resizeRoomPhoto(
   file: File,
-  maxDimension = 1600,
+  maxDimension = 1024,
 ): Promise<ResizedPhoto> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
@@ -29,7 +30,7 @@ export async function resizeRoomPhoto(
   ctx.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
 
-  const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+  const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
   const base64Data = dataUrl.split(",")[1] || "";
 
   return {

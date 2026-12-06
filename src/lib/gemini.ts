@@ -9,22 +9,41 @@ export function getGeminiModel(): string {
 }
 
 export const DraftHintSchema = z.object({
-  tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-  text: z.string().min(5),
-  penaltySeconds: z.number().int().min(10).max(300),
+  tier: z.coerce.number().int().min(1).max(3).transform((v) => v as 1 | 2 | 3),
+  text: z.string().min(1),
+  penaltySeconds: z.coerce.number().int().min(0).max(300).default(30),
 });
 
 export const DraftPuzzleSchema = z.object({
-  title: z.string().min(3),
-  prompt: z.string().min(10),
-  inputType: z.enum(["text", "digits"]),
-  placeholder: z.string().default(""),
-  formatHint: z.string().default(""),
-  acceptedAnswers: z.array(z.string().min(1)).min(1),
-  answerParts: z.array(z.array(z.string().min(1))).default([]),
-  hints: z.array(DraftHintSchema).length(3),
-  physicalDependencies: z.array(z.string()).default([]),
-  needsCountVerification: z.boolean().default(false),
+  title: z.string().min(1),
+  prompt: z.string().min(5),
+  inputType: z.enum(["text", "digits"]).catch("text"),
+  placeholder: z.string().optional().default(""),
+  formatHint: z.string().optional().default(""),
+  acceptedAnswers: z.array(z.coerce.string().min(1)).min(1),
+  answerParts: z.array(z.array(z.coerce.string().min(1))).optional().default([]),
+  hints: z
+    .array(DraftHintSchema)
+    .min(1)
+    .transform((arr) => {
+      const defaults = [30, 60, 120];
+      const out = arr.slice(0, 3).map((h, i) => ({
+        tier: (i + 1) as 1 | 2 | 3,
+        text: h.text,
+        penaltySeconds: h.penaltySeconds || defaults[i],
+      }));
+      while (out.length < 3) {
+        const idx = out.length;
+        out.push({
+          tier: (idx + 1) as 1 | 2 | 3,
+          text: out[out.length - 1]?.text || "Look closely around the room.",
+          penaltySeconds: defaults[idx],
+        });
+      }
+      return out;
+    }),
+  physicalDependencies: z.array(z.string()).optional().default([]),
+  needsCountVerification: z.boolean().optional().default(false),
 });
 
 export const DraftPuzzleListSchema = z.object({
@@ -140,6 +159,7 @@ Return strict JSON matching:
     config: {
       responseMimeType: "application/json",
       temperature: 0.4,
+      thinkingConfig: { thinkingBudget: 512 },
     },
   });
 
@@ -148,8 +168,17 @@ Return strict JSON matching:
     throw new Error("Gemini returned an empty response.");
   }
 
-  const parsedJson = JSON.parse(rawText);
-  const validated = DraftPuzzleListSchema.parse(parsedJson);
+  // Strip optional markdown JSON fences if the model included them
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "");
+
+  const parsedJson = JSON.parse(cleaned);
+  const normalizedRoot = Array.isArray(parsedJson)
+    ? { puzzles: parsedJson }
+    : parsedJson;
+  const validated = DraftPuzzleListSchema.parse(normalizedRoot);
   return validated.puzzles;
 }
 

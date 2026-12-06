@@ -193,7 +193,8 @@ export default function HostAdminPage() {
           })),
         }),
       });
-      const data = (await res.json()) as {
+      const rawBody = await res.text();
+      let data: {
         model?: string;
         puzzles?: Array<
           Omit<SeedTask, "id" | "roomSlug" | "sortOrder" | "status"> & {
@@ -201,9 +202,27 @@ export default function HostAdminPage() {
           }
         >;
         error?: string;
-      };
+      } = {};
+      try {
+        data = JSON.parse(rawBody);
+      } catch {
+        // Non-JSON response (e.g. Netlify 504 timeout or 413 payload limit)
+        if (res.status === 504) {
+          setAiError(
+            "The AI took too long on those photos (server timeout). Try 2–3 photos at a time or tap Draft again.",
+          );
+          return;
+        }
+        if (res.status === 413) {
+          setAiError("Photos were too large to upload together. Try 2–3 photos at a time.");
+          return;
+        }
+        setAiError(`Server returned ${res.status}. Please try again.`);
+        return;
+      }
+
       if (!res.ok || !data.puzzles) {
-        setAiError(data.error || "AI drafting failed.");
+        setAiError(data.error || `AI drafting failed (HTTP ${res.status}).`);
         return;
       }
 
@@ -231,7 +250,13 @@ export default function HostAdminPage() {
         ),
       );
       setStatusNotice(
-        `Drafted ${drafted.length} puzzles with ${data.model}. Verify in room and click Save & Publish.`,
+        `Drafted ${drafted.length} puzzles with ${data.model}. Verify in room and click Save Room Tasks.`,
+      );
+    } catch (err) {
+      setAiError(
+        err instanceof Error
+          ? `Request failed: ${err.message}`
+          : "Network error while contacting Gemini.",
       );
     } finally {
       setAiBusy(false);
