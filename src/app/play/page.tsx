@@ -4,31 +4,42 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
+  BookOpen,
   Check,
   Lightbulb,
-  QrCode,
   Share2,
-  Sparkles,
+  Trophy,
 } from "lucide-react";
-import { CelebrationModal } from "@/components/player/CelebrationModal";
 import { HintDrawer } from "@/components/player/HintDrawer";
+import { MissionBriefingModal } from "@/components/player/MissionBriefingModal";
+import { MissionDrawer } from "@/components/player/MissionDrawer";
 import { RoomGate } from "@/components/player/RoomGate";
 import { SoundToggle } from "@/components/player/SoundToggle";
+import { StoryCutsceneModal } from "@/components/player/StoryCutsceneModal";
+import { StoryRewardIcon } from "@/components/player/StoryRewardIcon";
 import { playSound, unlockAudio } from "@/lib/audio";
 import { triggerHaptic } from "@/lib/haptics";
 import { loadPlayerSession } from "@/lib/session";
 import { getGameStore } from "@/lib/store";
+import {
+  getCollectedRewards,
+  getDoorwayBriefing,
+  getRoomCodename,
+  getStoryArc,
+  resolveRoomCutscene,
+} from "@/lib/story-engine";
 import { attachWakeLock } from "@/lib/wakelock";
 import type { PlayerSession, TeamPlayState } from "@/types/game";
 
-interface CelebrationState {
+interface CutsceneState {
   open: boolean;
   gameFinished: boolean;
+  escapedRoomSlug: string | null;
   escapedRoomName: string;
-  rewardMessage: string;
   roomsCleared: number;
   totalRooms: number;
   tasksSolvedInRoom: number;
+  nextRoomSlug: string | null;
   nextRoomName: string | null;
   nextRoomSubtitle: string | null;
 }
@@ -49,9 +60,11 @@ export default function PlayPage() {
   const [aiNudgeBusy, setAiNudgeBusy] = useState(false);
   const [shake, setShake] = useState(false);
   const [hintOpen, setHintOpen] = useState(false);
+  const [missionOpen, setMissionOpen] = useState(false);
+  const [briefingOpen, setBriefingOpen] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const [cooldownLeft, setCooldownLeft] = useState(0);
-  const [celebration, setCelebration] = useState<CelebrationState | null>(null);
+  const [cutscene, setCutscene] = useState<CutsceneState | null>(null);
 
   const refreshState = useCallback(async (activeSession: PlayerSession) => {
     const store = getGameStore();
@@ -91,6 +104,35 @@ export default function PlayPage() {
       unsubscribe();
     };
   }, [router, refreshState]);
+
+  // Show opening mission briefing once per team when starting Act 1
+  useEffect(() => {
+    if (!state || state.finished || state.roomsCleared > 0 || state.currentRoomUnlocked) {
+      return;
+    }
+    const key = `nye_escape_briefing_seen_${state.teamId}`;
+    try {
+      if (!window.localStorage.getItem(key)) {
+        setBriefingOpen(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [state]);
+
+  const handleDismissBriefing = () => {
+    setBriefingOpen(false);
+    if (state) {
+      try {
+        window.localStorage.setItem(
+          `nye_escape_briefing_seen_${state.teamId}`,
+          "1",
+        );
+      } catch {
+        // ignore storage errors
+      }
+    }
+  };
 
   // Cooldown countdown ticker (only runs when team hit 5 wrong in 60s)
   useEffect(() => {
@@ -154,8 +196,8 @@ export default function PlayPage() {
     setFeedback(null);
 
     const tasksCountBeforeEscape = state.tasks.length;
+    const roomSlugBeforeEscape = state.currentRoom?.slug ?? null;
     const roomNameBeforeEscape = state.currentRoom?.name ?? "Room";
-    const rewardMsgBeforeEscape = state.currentRoom?.rewardMessage ?? "";
     const roomsClearedBeforeEscape = state.roomsCleared;
 
     try {
@@ -171,14 +213,15 @@ export default function PlayPage() {
 
         if (res.roomEscaped) {
           playSound(res.gameFinished ? "gameComplete" : "roomEscaped");
-          setCelebration({
+          setCutscene({
             open: true,
             gameFinished: Boolean(res.gameFinished),
+            escapedRoomSlug: res.escapedRoomSlug ?? roomSlugBeforeEscape,
             escapedRoomName: res.escapedRoomName || roomNameBeforeEscape,
-            rewardMessage: res.escapedRewardMessage || rewardMsgBeforeEscape,
             roomsCleared: roomsClearedBeforeEscape + 1,
             totalRooms: state.totalRooms,
             tasksSolvedInRoom: tasksCountBeforeEscape,
+            nextRoomSlug: res.nextRoomSlug ?? null,
             nextRoomName: res.nextRoomName ?? null,
             nextRoomSubtitle: res.nextRoomSubtitle ?? null,
           });
@@ -308,7 +351,32 @@ export default function PlayPage() {
     );
   }
 
+  const activeStory = getStoryArc(state.storyId);
   const currentRoomNumber = Math.min(state.roomsCleared + 1, state.totalRooms);
+  const currentRoomCodename = state.currentRoom
+    ? getRoomCodename(activeStory, state.currentRoom.slug, state.currentRoom.name)
+    : null;
+  const doorwayBriefing = state.currentRoom
+    ? getDoorwayBriefing({
+        storyId: state.storyId,
+        roomsCleared: state.roomsCleared,
+        roomSlug: state.currentRoom.slug,
+        roomName: state.currentRoom.name,
+        teamName: state.teamName,
+      })
+    : null;
+  const collectedRewards = getCollectedRewards(state.storyId, state.roomsCleared);
+  const finaleCutscene = state.finished
+    ? resolveRoomCutscene({
+        storyId: state.storyId,
+        roomsCleared: state.totalRooms,
+        teamName: state.teamName,
+        escapedRoomSlug:
+          state.visitedRooms[state.visitedRooms.length - 1] ?? null,
+        escapedRoomName: "Final Room",
+      })
+    : null;
+
   const hintsRemaining = activeTask
     ? Math.max(0, activeTask.totalHints - activeTask.hintsRevealed)
     : 0;
@@ -319,28 +387,45 @@ export default function PlayPage() {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col">
       {/* Minimal Top Header */}
-      <header className="safe-top flex items-center justify-between px-5 pb-3">
-        <div>
-          <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#E5B85B]">
+      <header className="safe-top flex items-center justify-between gap-2 px-5 pb-3">
+        <div className="min-w-0">
+          <div
+            className="truncate text-[11px] font-bold uppercase tracking-[0.12em]"
+            style={{ color: activeStory.theme.accent }}
+          >
+            {activeStory.shortTitle} ·{" "}
             {state.finished
-              ? "All Rooms Cleared"
-              : `Room ${currentRoomNumber} of ${state.totalRooms}`}
+              ? "Mission Complete"
+              : `Act ${currentRoomNumber} of ${state.totalRooms}`}
           </div>
-          <h1 className="text-xl font-bold tracking-tight">
+          <h1 className="truncate text-xl font-bold tracking-tight">
             {state.finished
-              ? "House Escaped"
+              ? finaleCutscene?.finaleTitle || "Mission Complete"
               : state.currentRoom?.name ?? "NYE Escape"}
           </h1>
-        </div>
-        <div className="flex items-center gap-2.5">
-          {!state.finished && !state.currentRoomUnlocked && (
-            <div
-              aria-label="Doorway QR gate"
-              className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#E5B85B]/35 bg-[#E5B85B]/10 text-[#E5B85B]"
-            >
-              <QrCode className="h-5 w-5" />
+          {!state.finished && currentRoomCodename && (
+            <div className="truncate text-[11px] text-[#98A2B3]">
+              {currentRoomCodename}
             </div>
           )}
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMissionOpen(true)}
+            aria-label="Open mission log and story rewards"
+            className="inline-flex h-11 items-center gap-1.5 rounded-2xl border px-3 text-xs font-bold transition"
+            style={{
+              backgroundColor: activeStory.theme.badgeBg,
+              borderColor: activeStory.theme.badgeBorder,
+              color: activeStory.theme.accent,
+            }}
+          >
+            <BookOpen className="h-4 w-4" />
+            <span className="font-mono-tabular">
+              {state.roomsCleared}/{state.totalRooms}
+            </span>
+          </button>
           <SoundToggle />
         </div>
       </header>
@@ -392,29 +477,80 @@ export default function PlayPage() {
       {/* Uncluttered Single-Focus Main Content */}
       <main className="flex flex-1 flex-col justify-between px-5 pb-5">
         {state.finished ? (
-          <section className="my-auto rounded-[24px] border border-[#E5B85B]/35 bg-[#141821] p-7 text-center shadow-2xl">
-            <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-[#E5B85B]/40 bg-[#E5B85B]/15 text-[#E5B85B]">
-              <Sparkles className="h-8 w-8" />
+          <section
+            className="my-auto rounded-[24px] border bg-[#141821] p-6 text-center shadow-2xl"
+            style={{ borderColor: activeStory.theme.badgeBorder }}
+          >
+            <div
+              className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border"
+              style={{
+                backgroundColor: activeStory.theme.badgeBg,
+                borderColor: activeStory.theme.badgeBorder,
+                color: activeStory.theme.accent,
+              }}
+            >
+              <Trophy className="h-8 w-8" />
             </div>
-            <p className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-[#34D399]">
-              All {state.totalRooms} Rooms Cleared
+            <p
+              className="mb-1 text-xs font-bold uppercase tracking-[0.14em]"
+              style={{ color: activeStory.theme.accent }}
+            >
+              {finaleCutscene?.finaleRankTitle || "All Rooms Cleared"}
             </p>
-            <h2 className="mb-3 text-2xl font-extrabold tracking-tight">
-              Brilliant Effort, {state.teamName}!
+            <h2 className="mb-2 text-2xl font-extrabold tracking-tight">
+              {finaleCutscene?.finaleTitle || `Brilliant Effort, ${state.teamName}!`}
             </h2>
-            <p className="mb-6 text-sm leading-relaxed text-slate-300">
-              Grab a drink and head to the living-room TV for the final podium
-              reveal and midnight countdown.
+            <p className="mb-5 text-sm leading-relaxed text-slate-300">
+              {finaleCutscene?.finaleSummary ||
+                "Grab a drink and head to the living-room TV for the final podium reveal and midnight countdown."}
             </p>
+
+            {/* Collected Story Artifacts Summary */}
+            <div className="mb-5 grid grid-cols-2 gap-2 text-left">
+              {collectedRewards.map(({ reward }) => (
+                <div
+                  key={reward.id}
+                  className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-[#1B202C] p-2.5"
+                >
+                  <span
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border"
+                    style={{
+                      backgroundColor: activeStory.theme.badgeBg,
+                      borderColor: activeStory.theme.badgeBorder,
+                      color: activeStory.theme.accent,
+                    }}
+                  >
+                    <StoryRewardIcon
+                      iconKey={reward.iconKey}
+                      className="h-4 w-4"
+                    />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-bold text-[#F5F7FA]">
+                      {reward.name}
+                    </div>
+                    <div
+                      className="font-mono-tabular text-[10px] font-semibold"
+                      style={{ color: activeStory.theme.accent }}
+                    >
+                      {reward.code}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
             <div className="rounded-2xl border border-white/10 bg-[#1B202C] px-4 py-3 text-xs text-[#98A2B3]">
-              Final times &amp; awards are revealed on the TV before midnight.
+              Final times &amp; awards are revealed on the living-room TV before
+              midnight.
             </div>
           </section>
-        ) : !state.currentRoomUnlocked && state.currentRoom ? (
+        ) : !state.currentRoomUnlocked && state.currentRoom && doorwayBriefing ? (
           <RoomGate
             room={state.currentRoom}
             roomNumber={currentRoomNumber}
             totalRooms={state.totalRooms}
+            doorwayBriefing={doorwayBriefing}
             demoEntryCode={state.demoEntryCode}
             onUnlock={handleUnlockRoom}
           />
@@ -549,7 +685,16 @@ export default function PlayPage() {
               </div>
             )}
           </div>
-        ) : null}
+        ) : (
+          <section className="my-auto rounded-[24px] border border-white/10 bg-[#141821] p-6 text-center shadow-2xl">
+            <h2 className="mb-2 text-lg font-bold">No Clues Published Yet</h2>
+            <p className="text-sm leading-relaxed text-[#98A2B3]">
+              {state.currentRoom?.name || "This room"} doesn&apos;t have any
+              published puzzles yet. Ask the host to publish tasks in Host Admin
+              or refresh in a moment.
+            </p>
+          </section>
+        )}
       </main>
 
       {/* Calm Synced Team Footer */}
@@ -599,19 +744,41 @@ export default function PlayPage() {
         onRequestHelp={handleRequestHelp}
       />
 
-      {/* Animated Room Escaped Celebration Card */}
-      {celebration && (
-        <CelebrationModal
-          open={celebration.open}
-          gameFinished={celebration.gameFinished}
-          escapedRoomName={celebration.escapedRoomName}
-          rewardMessage={celebration.rewardMessage}
-          roomsCleared={celebration.roomsCleared}
-          totalRooms={celebration.totalRooms}
-          tasksSolvedInRoom={celebration.tasksSolvedInRoom}
-          nextRoomName={celebration.nextRoomName}
-          nextRoomSubtitle={celebration.nextRoomSubtitle}
-          onContinue={() => setCelebration(null)}
+      {/* Opening Mission Briefing Cutscene */}
+      <MissionBriefingModal
+        open={briefingOpen}
+        storyId={state.storyId}
+        teamName={state.teamName}
+        firstRoomSlug={state.currentRoom?.slug ?? null}
+        firstRoomName={state.currentRoom?.name ?? null}
+        onStartMission={handleDismissBriefing}
+      />
+
+      {/* Persistent Story Mission Log & Reward Inventory */}
+      <MissionDrawer
+        open={missionOpen}
+        storyId={state.storyId}
+        roomsCleared={state.roomsCleared}
+        totalRooms={state.totalRooms}
+        onClose={() => setMissionOpen(false)}
+      />
+
+      {/* Multi-Beat Room Escaped Story Cutscene */}
+      {cutscene && (
+        <StoryCutsceneModal
+          open={cutscene.open}
+          storyId={state.storyId}
+          teamName={state.teamName}
+          gameFinished={cutscene.gameFinished}
+          escapedRoomSlug={cutscene.escapedRoomSlug}
+          escapedRoomName={cutscene.escapedRoomName}
+          roomsCleared={cutscene.roomsCleared}
+          totalRooms={cutscene.totalRooms}
+          tasksSolvedInRoom={cutscene.tasksSolvedInRoom}
+          nextRoomSlug={cutscene.nextRoomSlug}
+          nextRoomName={cutscene.nextRoomName}
+          nextRoomSubtitle={cutscene.nextRoomSubtitle}
+          onContinue={() => setCutscene(null)}
         />
       )}
     </div>

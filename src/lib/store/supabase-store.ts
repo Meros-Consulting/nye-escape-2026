@@ -1,8 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NYE_GAME_CONFIG } from "@/data/seed-nye";
+import { DEFAULT_STORY_ID, isValidStoryArcId } from "@/data/stories";
 import type {
   PlayerSession,
   RevealHintResult,
+  StoryArcId,
   SubmitAnswerResult,
   TeamPlayState,
   UnlockRoomResult,
@@ -18,6 +20,7 @@ export class SupabaseGameStore implements GameStore {
     teamName: string;
     nickname: string;
     deviceId: string;
+    storyId?: StoryArcId;
   }): Promise<PlayerSession> {
     const gameSlug =
       process.env.NEXT_PUBLIC_GAME_SLUG || NYE_GAME_CONFIG.slug;
@@ -26,6 +29,7 @@ export class SupabaseGameStore implements GameStore {
       p_team_name: params.teamName,
       p_nickname: params.nickname,
       p_device_id: params.deviceId,
+      p_story_id: params.storyId ?? null,
     });
     if (error) throw new Error(error.message);
     return {
@@ -65,7 +69,11 @@ export class SupabaseGameStore implements GameStore {
       p_device_id: session.deviceId,
     });
     if (error) throw new Error(error.message);
-    return data as TeamPlayState;
+    const raw = data as TeamPlayState & { storyId?: string };
+    return {
+      ...raw,
+      storyId: isValidStoryArcId(raw.storyId) ? raw.storyId : DEFAULT_STORY_ID,
+    };
   }
 
   async unlockRoom(

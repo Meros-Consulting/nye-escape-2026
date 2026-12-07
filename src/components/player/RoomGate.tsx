@@ -1,15 +1,18 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { ArrowRight, KeyRound, QrCode } from "lucide-react";
+import { ArrowRight, DoorOpen, KeyRound, QrCode } from "lucide-react";
 import { QrScannerModal } from "@/components/player/QrScannerModal";
+import { StoryRewardIcon } from "@/components/player/StoryRewardIcon";
 import type { ParsedRoomQr } from "@/lib/qr";
+import type { DoorwayBriefing } from "@/lib/story-engine";
 import type { PublicRoomSummary, UnlockRoomResult } from "@/types/game";
 
 interface RoomGateProps {
   room: PublicRoomSummary;
   roomNumber: number;
   totalRooms: number;
+  doorwayBriefing: DoorwayBriefing;
   demoEntryCode?: string;
   onUnlock: (codeOrToken: string, roomSlug?: string) => Promise<UnlockRoomResult>;
 }
@@ -18,6 +21,7 @@ export function RoomGate({
   room,
   roomNumber,
   totalRooms,
+  doorwayBriefing,
   demoEntryCode,
   onUnlock,
 }: RoomGateProps) {
@@ -66,22 +70,68 @@ export function RoomGate({
   return (
     <>
       <section className="rounded-[24px] border border-white/10 bg-[#141821] p-6 shadow-2xl">
-        <div className="mb-4 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#E5B85B]">
+        <div
+          className="mb-3 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em]"
+          style={{ color: doorwayBriefing.story.theme.accent }}
+        >
           <KeyRound className="h-3.5 w-3.5" />
-          Doorway Gate · Stop {roomNumber} of {totalRooms}
+          {doorwayBriefing.actTag} · Stop {roomNumber} of {totalRooms}
         </div>
 
-        <h2 className="mb-2 text-2xl font-bold tracking-tight">
+        <h2 className="mb-1 text-2xl font-bold tracking-tight">
           Head to {room.name}
         </h2>
-        {room.subtitle && (
-          <p className="mb-3 text-sm font-medium text-[#E5B85B]/90">
-            {room.subtitle}
+        <p
+          className="mb-4 text-sm font-medium"
+          style={{ color: doorwayBriefing.story.theme.accent }}
+        >
+          {doorwayBriefing.roomCodename}
+          {room.subtitle ? ` · ${room.subtitle}` : ""}
+        </p>
+
+        {/* Story Justification: Why unlocking this door progresses the storyline */}
+        <div
+          className="mb-5 rounded-2xl border p-4"
+          style={{
+            backgroundColor: doorwayBriefing.story.theme.badgeBg,
+            borderColor: doorwayBriefing.story.theme.badgeBorder,
+          }}
+        >
+          <div
+            className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.11em]"
+            style={{ color: doorwayBriefing.story.theme.accent }}
+          >
+            <DoorOpen className="h-3.5 w-3.5" />
+            Why Unlock This Door
+          </div>
+          <p className="text-sm leading-relaxed text-slate-200">
+            {doorwayBriefing.reason}
           </p>
-        )}
-        <p className="mb-6 text-sm leading-relaxed text-slate-300">
+          <div className="mt-3 flex items-center gap-2 border-t border-white/10 pt-2.5 text-xs text-slate-300">
+            <span
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border"
+              style={{
+                borderColor: doorwayBriefing.story.theme.badgeBorder,
+                color: doorwayBriefing.story.theme.accent,
+              }}
+            >
+              <StoryRewardIcon
+                iconKey={doorwayBriefing.nextRewardPreview.iconKey}
+                className="h-3.5 w-3.5"
+              />
+            </span>
+            <span className="truncate">
+              Target reward inside:{" "}
+              <strong className="text-[#F5F7FA]">
+                {doorwayBriefing.nextRewardPreview.name}
+              </strong>
+            </span>
+          </div>
+        </div>
+
+        <p className="mb-5 text-xs leading-relaxed text-[#98A2B3]">
           When your team reaches the doorway, scan the QR poster or enter the
-          4-digit backup code to unlock your clues.
+          4-digit backup code to breach the room and unlock your clues.
         </p>
 
         {/* Primary Path: In-App QR Scanner */}

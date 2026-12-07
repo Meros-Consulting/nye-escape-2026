@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { NYE_GAME_CONFIG } from "@/data/seed-nye";
+import { isValidStoryArcId } from "@/data/stories";
 import { isAdminRequestAuthenticated } from "@/lib/admin-auth";
 import { getSupabaseServiceClient } from "@/lib/supabase/server";
 
@@ -53,6 +54,18 @@ export async function POST(request: Request) {
       const status = String(body.status || "live");
       await supabase.from("games").update({ status }).eq("id", game.id);
       return NextResponse.json({ ok: true });
+    }
+
+    case "set_default_story": {
+      const storyId = String(body.storyId || "");
+      if (!isValidStoryArcId(storyId)) {
+        return NextResponse.json({ error: "Invalid storyId" }, { status: 400 });
+      }
+      await supabase
+        .from("games")
+        .update({ default_story_id: storyId })
+        .eq("id", game.id);
+      return NextResponse.json({ ok: true, defaultStoryId: storyId });
     }
 
     case "extend_time": {

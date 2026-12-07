@@ -1,6 +1,7 @@
 import type {
   PlayerSession,
   RevealHintResult,
+  StoryArcId,
   SubmitAnswerResult,
   TeamPlayState,
   UnlockRoomResult,
@@ -13,6 +14,7 @@ export interface GameStore {
     teamName: string;
     nickname: string;
     deviceId: string;
+    storyId?: StoryArcId;
   }): Promise<PlayerSession>;
 
   joinTeam(params: {

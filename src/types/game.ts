@@ -8,6 +8,82 @@ export type GameStatus =
 
 export type TaskInputType = "text" | "digits";
 
+export type StoryArcId =
+  | "zombie-outbreak"
+  | "spy-cipher"
+  | "time-rift"
+  | "grand-heist";
+
+export interface StoryTheme {
+  accent: string;
+  secondary: string;
+  badgeBg: string;
+  badgeBorder: string;
+  glow: string;
+}
+
+export interface StoryRewardItem {
+  id: string;
+  actNumber: 1 | 2 | 3 | 4;
+  name: string;
+  code: string;
+  description: string;
+  iconKey:
+    | "vial"
+    | "shield"
+    | "dna"
+    | "syringe"
+    | "key"
+    | "file"
+    | "radio"
+    | "award"
+    | "clock"
+    | "cog"
+    | "compass"
+    | "sparkles"
+    | "eye"
+    | "map"
+    | "lock"
+    | "gem";
+}
+
+export interface StoryBeat {
+  speaker: string;
+  text: string;
+}
+
+export interface StoryChapter {
+  actNumber: 1 | 2 | 3 | 4;
+  actLabel: string;
+  headline: string;
+  beats: StoryBeat[];
+  reward: StoryRewardItem;
+  /** Explains why physically unlocking {{nextRoom}} advances the story (Acts 1–3) */
+  nextDoorwayReason: string;
+  /** Finale-only metadata for Act 4 */
+  finaleTitle?: string;
+  finaleSummary?: string;
+  finaleRankTitle?: string;
+}
+
+export interface StoryArc {
+  id: StoryArcId;
+  title: string;
+  shortTitle: string;
+  genreBadge: string;
+  tagline: string;
+  commsLabel: string;
+  theme: StoryTheme;
+  prologue: {
+    headline: string;
+    beats: StoryBeat[];
+    /** Explains why unlocking the team's very first doorway launches the mission */
+    firstDoorwayReason: string;
+  };
+  roomCodenames: Record<string, string>;
+  chapters: [StoryChapter, StoryChapter, StoryChapter, StoryChapter];
+}
+
 export interface HintItem {
   tier: 1 | 2 | 3;
   text: string;
@@ -79,6 +155,7 @@ export interface TeamPlayState {
   mode: "supabase" | "solo-demo";
   gameTitle: string;
   gameStatus: GameStatus;
+  storyId: StoryArcId;
   broadcast: string | null;
   teamId: string;
   teamCode: string;
@@ -113,7 +190,8 @@ export interface SubmitAnswerResult {
   alreadySolved?: boolean;
   roomEscaped?: boolean;
   gameFinished?: boolean;
-  escapedRoomName?: string;
+  escapedRoomSlug?: string | null;
+  escapedRoomName?: string | null;
   escapedRewardMessage?: string;
   nextRoomSlug?: string | null;
   nextRoomName?: string | null;

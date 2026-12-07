@@ -4,7 +4,9 @@ export type SoundEffect =
   | "hint"
   | "taskSolved"
   | "roomEscaped"
-  | "gameComplete";
+  | "gameComplete"
+  | "cutsceneBeat"
+  | "rewardUnlock";
 
 const MUTE_STORAGE_KEY = "nye_escape_muted";
 
@@ -114,6 +116,15 @@ export function playSound(effect: SoundEffect): void {
       playTone(ctx, 783.99, 0.24, 0.18, "triangle", 0.14);
       playTone(ctx, 1046.5, 0.36, 0.35, "triangle", 0.16);
       playTone(ctx, 1318.5, 0.52, 0.55, "sine", 0.14);
+      break;
+    case "cutsceneBeat":
+      playTone(ctx, 392, 0, 0.12, "sine", 0.08);
+      playTone(ctx, 523.25, 0.08, 0.16, "sine", 0.07);
+      break;
+    case "rewardUnlock":
+      playTone(ctx, 659.25, 0, 0.14, "triangle", 0.13);
+      playTone(ctx, 880, 0.09, 0.18, "triangle", 0.13);
+      playTone(ctx, 1174.66, 0.18, 0.34, "sine", 0.14);
       break;
   }
 }

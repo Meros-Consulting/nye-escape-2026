@@ -107,4 +107,64 @@ begin
     ]'::jsonb,
     '["Angel wings visible in middle arched window (2)", "Upper double-cupboard handles above bread bin (2)", "Drawer stack cup-handles left of range cooker (4)"]'::jsonb
   );
+  -- Seed preview tasks for remaining rooms if they have no tasks yet
+  if not exists (select 1 from public.tasks where room_id = v_plug_id) then
+    insert into public.tasks (
+      room_id, sort_order, status, title, prompt, input_type, placeholder, format_hint,
+      accepted_answers, answer_parts, hints, physical_dependencies
+    ) values (
+      v_plug_id, 1, 'published',
+      'Room Preview — Awaiting Host Photos',
+      'Placeholder puzzle for testing end-to-end room transitions and story cutscenes before host photos are uploaded via Gemini. Enter PLUG to clear this preview room.',
+      'text', 'Enter PLUG', 'DEMO PLACEHOLDER',
+      '["PLUG"]'::jsonb,
+      '[["PLUG"]]'::jsonb,
+      '[
+        {"tier": 1, "text": "Upload room photos in Host Admin to replace this placeholder with real puzzles.", "penaltySeconds": 30},
+        {"tier": 2, "text": "Type PLUG to test escaping The Plug.", "penaltySeconds": 60},
+        {"tier": 3, "text": "The demo code is PLUG.", "penaltySeconds": 120}
+      ]'::jsonb,
+      '["Upload room photos and verify puzzles in room"]'::jsonb
+    );
+  end if;
+
+  if not exists (select 1 from public.tasks where room_id = v_green_id) then
+    insert into public.tasks (
+      room_id, sort_order, status, title, prompt, input_type, placeholder, format_hint,
+      accepted_answers, answer_parts, hints, physical_dependencies
+    ) values (
+      v_green_id, 1, 'published',
+      'Room Preview — Awaiting Host Photos',
+      'Placeholder puzzle for testing end-to-end room transitions and story cutscenes before host photos are uploaded via Gemini. Enter GREEN to clear this preview room.',
+      'text', 'Enter GREEN', 'DEMO PLACEHOLDER',
+      '["GREEN"]'::jsonb,
+      '[["GREEN"]]'::jsonb,
+      '[
+        {"tier": 1, "text": "Upload room photos in Host Admin to replace this placeholder with real puzzles.", "penaltySeconds": 30},
+        {"tier": 2, "text": "Type GREEN to test escaping The Green Room.", "penaltySeconds": 60},
+        {"tier": 3, "text": "The demo code is GREEN.", "penaltySeconds": 120}
+      ]'::jsonb,
+      '["Upload room photos and verify puzzles in room"]'::jsonb
+    );
+  end if;
+
+  if not exists (select 1 from public.tasks where room_id = v_hall_id) then
+    insert into public.tasks (
+      room_id, sort_order, status, title, prompt, input_type, placeholder, format_hint,
+      accepted_answers, answer_parts, hints, physical_dependencies
+    ) values (
+      v_hall_id, 1, 'published',
+      'Room Preview — Awaiting Host Photos',
+      'Placeholder puzzle for testing end-to-end room transitions and story cutscenes before host photos are uploaded via Gemini. Enter HALL to clear this preview room.',
+      'text', 'Enter HALL', 'DEMO PLACEHOLDER',
+      '["HALL"]'::jsonb,
+      '[["HALL"]]'::jsonb,
+      '[
+        {"tier": 1, "text": "Upload room photos in Host Admin to replace this placeholder with real puzzles.", "penaltySeconds": 30},
+        {"tier": 2, "text": "Type HALL to test escaping The Great Hall.", "penaltySeconds": 60},
+        {"tier": 3, "text": "The demo code is HALL.", "penaltySeconds": 120}
+      ]'::jsonb,
+      '["Upload room photos and verify puzzles in room"]'::jsonb
+    );
+  end if;
 end $$;
