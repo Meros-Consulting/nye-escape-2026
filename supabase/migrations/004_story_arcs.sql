@@ -1,0 +1,357 @@
+-- Story Arcs & Narrative Persistence
+-- Adds per-game default story arc and per-team selected story arc,
+-- and updates RPCs to persist story_id and return escaped room metadata.
+
+alter table public.games
+  add column if not exists default_story_id text not null default 'spy-cipher'
+  check (default_story_id in ('zombie-outbreak', 'spy-cipher', 'time-rift', 'grand-heist'));
+
+alter table public.teams
+  add column if not exists story_id text not null default 'spy-cipher'
+  check (story_id in ('zombie-outbreak', 'spy-cipher', 'time-rift', 'grand-heist'));
+
+-- Replace 4-arg create_team with 5-arg version accepting optional p_story_id
+drop function if exists public.create_team(text, text, text, text);
+
+create or replace function public.create_team(
+  p_game_slug text,
+  p_team_name text,
+  p_nickname text,
+  p_device_id text,
+  p_story_id text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_game public.games%rowtype;
+  v_team_count int;
+  v_start_room public.rooms%rowtype;
+  v_code char(4);
+  v_team_id uuid;
+  v_story_id text;
+begin
+  select * into v_game from public.games where slug = p_game_slug;
+  if not found then
+    raise exception 'Game not found';
+  end if;
+
+  v_story_id := case
+    when p_story_id in ('zombie-outbreak', 'spy-cipher', 'time-rift', 'grand-heist')
+      then p_story_id
+    else coalesce(v_game.default_story_id, 'spy-cipher')
+  end;
+
+  select count(*)::int into v_team_count from public.teams where game_id = v_game.id;
+
+  -- Pick starting room via staggered rotation over rooms ordered by sort_order
+  select * into v_start_room
+  from public.rooms
+  where game_id = v_game.id
+  order by sort_order asc
+  offset (v_team_count % greatest((select count(*) from public.rooms where game_id = v_game.id), 1))
+  limit 1;
+
+  v_code := public.generate_team_code();
+
+  insert into public.teams (
+    game_id, code, name, story_id, rotation_index, current_room_slug, current_room_unlocked
+  )
+  values (
+    v_game.id, v_code, trim(p_team_name), v_story_id, v_team_count, v_start_room.slug, false
+  )
+  returning id into v_team_id;
+
+  insert into public.team_members (team_id, nickname, device_id)
+  values (v_team_id, trim(p_nickname), p_device_id);
+
+  insert into public.activity_events (game_id, team_id, type, message)
+  values (v_game.id, v_team_id, 'team_joined', trim(p_team_name) || ' entered the game');
+
+  return jsonb_build_object(
+    'teamId', v_team_id,
+    'teamCode', v_code,
+    'teamName', trim(p_team_name),
+    'nickname', trim(p_nickname),
+    'storyId', v_story_id
+  );
+end;
+$$;
+
+-- Update submit_answer to also return escapedRoomSlug, escapedRoomName, escapedRewardMessage, and nextRoomSubtitle
+create or replace function public.submit_answer(
+  p_team_id uuid,
+  p_device_id text,
+  p_task_id uuid,
+  p_guess text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_team public.teams%rowtype;
+  v_member public.team_members%rowtype;
+  v_task public.tasks%rowtype;
+  v_room public.rooms%rowtype;
+  v_prog public.team_task_progress%rowtype;
+  v_norm text;
+  v_is_correct boolean := false;
+  v_ans text;
+  v_parts_total int := 0;
+  v_parts_correct int := 0;
+  v_part jsonb;
+  v_opt text;
+  v_recent jsonb;
+  v_wrong_count int;
+  v_cooldown timestamptz := null;
+  v_unsolved_in_room int;
+  v_next_room public.rooms%rowtype;
+  v_room_escaped boolean := false;
+  v_game_finished boolean := false;
+  v_new_visited text[];
+begin
+  select * into v_member
+  from public.team_members
+  where team_id = p_team_id and device_id = p_device_id;
+  if not found then
+    raise exception 'Not a member of this team';
+  end if;
+
+  select * into v_team from public.teams where id = p_team_id for update;
+  if v_team.cooldown_until is not null and v_team.cooldown_until > now() then
+    return jsonb_build_object(
+      'correct', false,
+      'cooldownUntil', v_team.cooldown_until,
+      'message', 'Take a breath — try again in a few seconds.'
+    );
+  end if;
+
+  select * into v_task from public.tasks where id = p_task_id and status = 'published';
+  if not found then
+    raise exception 'Task not found';
+  end if;
+  select * into v_room from public.rooms where id = v_task.room_id;
+
+  insert into public.team_task_progress (team_id, task_id)
+  values (v_team.id, v_task.id)
+  on conflict (team_id, task_id) do nothing;
+
+  select * into v_prog
+  from public.team_task_progress
+  where team_id = v_team.id and task_id = v_task.id
+  for update;
+
+  if v_prog.solved then
+    return jsonb_build_object('correct', true, 'alreadySolved', true, 'roomEscaped', false);
+  end if;
+
+  v_norm := public.normalize_answer(coalesce(p_guess, ''));
+
+  for v_ans in select jsonb_array_elements_text(v_task.accepted_answers) loop
+    if public.normalize_answer(v_ans) = v_norm and length(v_norm) > 0 then
+      v_is_correct := true;
+      exit;
+    end if;
+  end loop;
+
+  if v_is_correct then
+    update public.team_task_progress
+    set solved = true, solved_by = v_member.nickname, solved_at = now(), attempts = attempts + 1
+    where team_id = v_team.id and task_id = v_task.id;
+
+    insert into public.activity_events (game_id, team_id, type, message)
+    values (v_team.game_id, v_team.id, 'task_solved', v_team.name || ' solved ' || v_task.title);
+
+    select count(*)::int into v_unsolved_in_room
+    from public.tasks t
+    left join public.team_task_progress p on p.task_id = t.id and p.team_id = v_team.id
+    where t.room_id = v_room.id and t.status = 'published' and coalesce(p.solved, false) = false;
+
+    if v_unsolved_in_room = 0 then
+      v_room_escaped := true;
+      v_new_visited := array_append(v_team.visited_rooms, v_room.slug);
+
+      select r.* into v_next_room
+      from public.rooms r
+      where r.game_id = v_team.game_id
+        and not (r.slug = any(v_new_visited))
+      order by (
+        select count(*) from public.teams ot
+        where ot.game_id = v_team.game_id
+          and ot.id <> v_team.id
+          and ot.current_room_slug = r.slug
+          and ot.current_room_unlocked = true
+          and ot.finished_at is null
+      ) asc, r.sort_order asc
+      limit 1;
+
+      if found then
+        update public.teams
+        set visited_rooms = v_new_visited,
+            current_room_slug = v_next_room.slug,
+            current_room_unlocked = false,
+            room_started_at = null
+        where id = v_team.id;
+      else
+        v_game_finished := true;
+        update public.teams
+        set visited_rooms = v_new_visited,
+            current_room_slug = null,
+            current_room_unlocked = false,
+            finished_at = now()
+        where id = v_team.id;
+      end if;
+
+      insert into public.activity_events (game_id, team_id, type, message)
+      values (v_team.game_id, v_team.id, 'room_escaped', v_team.name || ' escaped ' || v_room.name);
+    end if;
+
+    return jsonb_build_object(
+      'correct', true,
+      'alreadySolved', false,
+      'roomEscaped', v_room_escaped,
+      'gameFinished', v_game_finished,
+      'escapedRoomSlug', case when v_room_escaped then v_room.slug else null end,
+      'escapedRoomName', case when v_room_escaped then v_room.name else null end,
+      'escapedRewardMessage', case when v_room_escaped then coalesce(v_room.reward_message, '') else null end,
+      'nextRoomSlug', v_next_room.slug,
+      'nextRoomName', v_next_room.name,
+      'nextRoomSubtitle', v_next_room.subtitle
+    );
+  end if;
+
+  v_parts_total := jsonb_array_length(v_task.answer_parts);
+  if v_parts_total > 0 then
+    for v_part in select jsonb_array_elements(v_task.answer_parts) loop
+      for v_opt in select jsonb_array_elements_text(v_part) loop
+        if position(public.normalize_answer(v_opt) in v_norm) > 0 then
+          v_parts_correct := v_parts_correct + 1;
+          exit;
+        end if;
+      end loop;
+    end loop;
+  end if;
+
+  select coalesce(jsonb_agg(elem), '[]'::jsonb) into v_recent
+  from jsonb_array_elements(v_prog.recent_wrong) elem
+  where (elem->>'at')::timestamptz > now() - interval '60 seconds';
+
+  v_recent := v_recent || jsonb_build_array(jsonb_build_object('guess', left(p_guess, 64), 'at', now()));
+  v_wrong_count := jsonb_array_length(v_recent);
+
+  if v_wrong_count >= 5 then
+    v_cooldown := now() + interval '20 seconds';
+    update public.teams set cooldown_until = v_cooldown where id = v_team.id;
+  end if;
+
+  update public.team_task_progress
+  set attempts = attempts + 1, recent_wrong = v_recent
+  where team_id = v_team.id and task_id = v_task.id;
+
+  return jsonb_build_object(
+    'correct', false,
+    'partsCorrect', v_parts_correct,
+    'partsTotal', v_parts_total,
+    'cooldownUntil', v_cooldown
+  );
+end;
+$$;
+
+-- Update get_team_state to include storyId
+create or replace function public.get_team_state(
+  p_team_id uuid,
+  p_device_id text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_team public.teams%rowtype;
+  v_game public.games%rowtype;
+  v_room public.rooms%rowtype;
+  v_total_rooms int;
+  v_members jsonb;
+  v_tasks jsonb := '[]'::jsonb;
+begin
+  if not exists (select 1 from public.team_members where team_id = p_team_id and device_id = p_device_id) then
+    raise exception 'Not a member of this team';
+  end if;
+
+  select * into v_team from public.teams where id = p_team_id;
+  select * into v_game from public.games where id = v_team.game_id;
+  select count(*)::int into v_total_rooms from public.rooms where game_id = v_game.id;
+
+  select coalesce(jsonb_agg(m.nickname order by m.id), '[]'::jsonb)
+  into v_members
+  from public.team_members m
+  where m.team_id = v_team.id;
+
+  if v_team.current_room_slug is not null then
+    select * into v_room from public.rooms where slug = v_team.current_room_slug;
+    if found then
+      select coalesce(jsonb_agg(
+        jsonb_build_object(
+          'id', t.id,
+          'sortOrder', t.sort_order,
+          'title', t.title,
+          'prompt', t.prompt,
+          'inputType', t.input_type,
+          'placeholder', coalesce(t.placeholder, ''),
+          'formatHint', coalesce(t.format_hint, ''),
+          'totalHints', jsonb_array_length(t.hints),
+          'solved', coalesce(p.solved, false),
+          'solvedBy', p.solved_by,
+          'solvedAnswerDisplay', case when coalesce(p.solved, false) then t.accepted_answers->>0 else null end,
+          'hintsRevealed', coalesce(p.hints_revealed, 0),
+          'revealedHints', (
+            select coalesce(jsonb_agg(jsonb_build_object('tier', (h->>'tier')::int, 'text', h->>'text')), '[]'::jsonb)
+            from jsonb_array_elements(t.hints) h
+            where (h->>'tier')::int <= coalesce(p.hints_revealed, 0)
+          ),
+          'attempts', coalesce(p.attempts, 0)
+        ) order by t.sort_order
+      ), '[]'::jsonb)
+      into v_tasks
+      from public.tasks t
+      left join public.team_task_progress p on p.task_id = t.id and p.team_id = v_team.id
+      where t.room_id = v_room.id and t.status = 'published';
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'mode', 'supabase',
+    'gameTitle', v_game.title,
+    'gameStatus', v_game.status,
+    'storyId', coalesce(v_team.story_id, v_game.default_story_id, 'spy-cipher'),
+    'broadcast', v_game.broadcast,
+    'teamId', v_team.id,
+    'teamCode', v_team.code,
+    'teamName', v_team.name,
+    'memberCount', jsonb_array_length(v_members),
+    'members', v_members,
+    'totalRooms', v_total_rooms,
+    'roomsCleared', coalesce(array_length(v_team.visited_rooms, 1), 0),
+    'visitedRooms', to_jsonb(v_team.visited_rooms),
+    'currentRoom', case when v_room.id is not null then jsonb_build_object(
+      'slug', v_room.slug,
+      'name', v_room.name,
+      'subtitle', v_room.subtitle,
+      'sortOrder', v_room.sort_order,
+      'rewardMessage', coalesce(v_room.reward_message, '')
+    ) else null end,
+    'currentRoomUnlocked', v_team.current_room_unlocked,
+    'tasks', v_tasks,
+    'cooldownUntil', v_team.cooldown_until,
+    'finished', v_team.finished_at is not null,
+    'startedAt', v_team.started_at,
+    'finishedAt', v_team.finished_at,
+    'penaltySeconds', v_team.penalty_seconds
+  );
+end;
+$$;

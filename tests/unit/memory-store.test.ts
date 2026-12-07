@@ -9,6 +9,7 @@ describe("MemoryGameStore end-to-end Kitchen playthrough", () => {
       teamName: "Team Starlight",
       nickname: "Maya",
       deviceId: "device-1",
+      storyId: "zombie-outbreak",
     });
 
     // Rejoin on a second browser/device restores the player without duplicating
@@ -21,6 +22,7 @@ describe("MemoryGameStore end-to-end Kitchen playthrough", () => {
     expect(rejoined.teamId).toBe(session.teamId);
 
     const initial = await store.getTeamState(rejoined);
+    expect(initial.storyId).toBe("zombie-outbreak");
     expect(initial.currentRoom?.slug).toBe("the-kitchen");
     expect(initial.currentRoomUnlocked).toBe(false);
     expect(initial.memberCount).toBe(1);
@@ -74,6 +76,8 @@ describe("MemoryGameStore end-to-end Kitchen playthrough", () => {
     expect(escapeRes.correct).toBe(true);
     expect(escapeRes.roomEscaped).toBe(true);
     expect(escapeRes.gameFinished).toBe(false);
+    expect(escapeRes.escapedRoomSlug).toBe("the-kitchen");
+    expect(escapeRes.escapedRoomName).toBe("The Kitchen");
     expect(escapeRes.nextRoomSlug).toBe("the-plug");
 
     const afterEscape = await store.getTeamState(rejoined);

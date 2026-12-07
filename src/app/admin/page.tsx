@@ -19,9 +19,11 @@ import {
   Trash2,
   Unlock,
 } from "lucide-react";
+import { STORY_ARC_LIST } from "@/data/stories";
 import { resizeRoomPhoto, type ResizedPhoto } from "@/lib/image-resize";
 import { buildRoomEnterUrl } from "@/lib/qr";
-import type { GameStatus, SeedRoom, SeedTask } from "@/types/game";
+import { getStoryArc } from "@/lib/story-engine";
+import type { GameStatus, SeedRoom, SeedTask, StoryArcId } from "@/types/game";
 
 interface AdminOverview {
   mode: "supabase" | "solo-demo";
@@ -34,6 +36,7 @@ interface AdminOverview {
     slug: string;
     title: string;
     status: GameStatus;
+    defaultStoryId?: StoryArcId;
     broadcast: string | null;
     endAt: string | null;
   };
@@ -42,6 +45,7 @@ interface AdminOverview {
     id: string;
     code: string;
     name: string;
+    story_id?: string | null;
     current_room_slug: string | null;
     current_room_unlocked: boolean;
     visited_rooms: string[];
@@ -835,6 +839,52 @@ export default function HostAdminPage() {
             </div>
           </section>
 
+          <section className="rounded-2xl border border-white/10 bg-[#141821] p-5 md:col-span-2">
+            <h2 className="mb-1 text-base font-bold">Default Story Arc</h2>
+            <p className="mb-4 text-xs text-[#98A2B3]">
+              Sets the default narrative for new teams (teams can still choose
+              their own arc in the lobby; physical room clues remain identical).
+            </p>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              {STORY_ARC_LIST.map((arc) => {
+                const isDefault =
+                  (overview?.game.defaultStoryId || "spy-cipher") === arc.id;
+                return (
+                  <button
+                    key={arc.id}
+                    type="button"
+                    onClick={() =>
+                      sendAdminAction(
+                        { action: "set_default_story", storyId: arc.id },
+                        `Default story arc set to ${arc.title}.`,
+                      )
+                    }
+                    className={`rounded-xl border p-3 text-left transition ${
+                      isDefault
+                        ? "bg-[#1B202C]"
+                        : "border-white/10 bg-[#0C0E13] hover:border-white/20"
+                    }`}
+                    style={
+                      isDefault
+                        ? { borderColor: arc.theme.badgeBorder }
+                        : undefined
+                    }
+                  >
+                    <div
+                      className="mb-1 text-[10px] font-bold uppercase tracking-wider"
+                      style={{ color: arc.theme.accent }}
+                    >
+                      {arc.genreBadge}
+                    </div>
+                    <div className="text-xs font-bold text-[#F5F7FA]">
+                      {arc.title}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
           <section className="rounded-2xl border border-white/10 bg-[#141821] p-5">
             <h2 className="mb-3 text-base font-bold">
               Active Teams ({overview?.teams.length ?? 0})
@@ -845,39 +895,54 @@ export default function HostAdminPage() {
               </p>
             ) : (
               <div className="flex flex-col gap-2.5">
-                {overview.teams.map((t) => (
-                  <div
-                    key={t.id}
-                    className="flex items-center justify-between rounded-xl border border-white/8 bg-[#1B202C] p-3"
-                  >
-                    <div>
-                      <div className="text-sm font-bold">
-                        {t.name}{" "}
-                        <span className="font-mono-tabular text-xs font-normal text-[#98A2B3]">
-                          ({t.code})
-                        </span>
+                {overview.teams.map((t) => {
+                  const teamStory = getStoryArc(t.story_id);
+                  return (
+                    <div
+                      key={t.id}
+                      className="flex items-center justify-between rounded-xl border border-white/8 bg-[#1B202C] p-3"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2 text-sm font-bold">
+                          <span>
+                            {t.name}{" "}
+                            <span className="font-mono-tabular text-xs font-normal text-[#98A2B3]">
+                              ({t.code})
+                            </span>
+                          </span>
+                          <span
+                            className="rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+                            style={{
+                              backgroundColor: teamStory.theme.badgeBg,
+                              borderColor: teamStory.theme.badgeBorder,
+                              color: teamStory.theme.accent,
+                            }}
+                          >
+                            {teamStory.shortTitle}
+                          </span>
+                        </div>
+                        <div className="text-xs text-[#98A2B3]">
+                          Room: {t.current_room_slug || "Finished"} · Cleared:{" "}
+                          {t.visited_rooms?.length ?? 0}/4
+                        </div>
                       </div>
-                      <div className="text-xs text-[#98A2B3]">
-                        Room: {t.current_room_slug || "Finished"} · Cleared:{" "}
-                        {t.visited_rooms?.length ?? 0}/4
-                      </div>
+                      {!t.current_room_unlocked && t.current_room_slug && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            sendAdminAction(
+                              { action: "force_unlock_room", teamId: t.id },
+                              `Unlocked ${t.current_room_slug} for ${t.name}.`,
+                            )
+                          }
+                          className="rounded-lg border border-[#E5B85B]/40 bg-[#E5B85B]/15 px-3 py-1.5 text-xs font-semibold text-[#E5B85B]"
+                        >
+                          Force Unlock
+                        </button>
+                      )}
                     </div>
-                    {!t.current_room_unlocked && t.current_room_slug && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          sendAdminAction(
-                            { action: "force_unlock_room", teamId: t.id },
-                            `Unlocked ${t.current_room_slug} for ${t.name}.`,
-                          )
-                        }
-                        className="rounded-lg border border-[#E5B85B]/40 bg-[#E5B85B]/15 px-3 py-1.5 text-xs font-semibold text-[#E5B85B]"
-                      >
-                        Force Unlock
-                      </button>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>

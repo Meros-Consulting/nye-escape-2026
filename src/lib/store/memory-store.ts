@@ -1,4 +1,5 @@
 import { NYE_GAME_CONFIG, SEED_ROOMS } from "@/data/seed-nye";
+import { DEFAULT_STORY_ID, isValidStoryArcId } from "@/data/stories";
 import {
   generateTeamCode,
   isAnswerCorrect,
@@ -10,6 +11,7 @@ import type {
   PlayerSession,
   PublicTaskState,
   RevealHintResult,
+  StoryArcId,
   SubmitAnswerResult,
   TeamPlayState,
   UnlockRoomResult,
@@ -29,6 +31,7 @@ interface DemoTeamRecord {
   id: string;
   code: string;
   name: string;
+  storyId?: StoryArcId;
   rotationIndex: number;
   visitedRooms: string[];
   currentRoomSlug: string | null;
@@ -100,17 +103,22 @@ export class MemoryGameStore implements GameStore {
     teamName: string;
     nickname: string;
     deviceId: string;
+    storyId?: StoryArcId;
   }): Promise<PlayerSession> {
     this.load();
     const existingCodes = new Set(this.memoryDb.teams.map((t) => t.code));
     const code = generateTeamCode(existingCodes);
     const rotationIndex = this.memoryDb.teams.length;
     const startSlug = pickStartingRoom(SEED_ROOMS, rotationIndex);
+    const storyId: StoryArcId = isValidStoryArcId(params.storyId)
+      ? params.storyId
+      : DEFAULT_STORY_ID;
 
     const team: DemoTeamRecord = {
       id: `demo-team-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       code,
       name: params.teamName.trim(),
+      storyId,
       rotationIndex,
       visitedRooms: [],
       currentRoomSlug: startSlug,
@@ -228,6 +236,7 @@ export class MemoryGameStore implements GameStore {
       mode: "solo-demo",
       gameTitle: NYE_GAME_CONFIG.title,
       gameStatus: "live",
+      storyId: isValidStoryArcId(team.storyId) ? team.storyId : DEFAULT_STORY_ID,
       broadcast: this.memoryDb.broadcast,
       teamId: team.id,
       teamCode: team.code,
@@ -386,6 +395,7 @@ export class MemoryGameStore implements GameStore {
           alreadySolved: false,
           roomEscaped: true,
           gameFinished: nextRoom === null,
+          escapedRoomSlug: room.slug,
           escapedRoomName: room.name,
           escapedRewardMessage: room.rewardMessage,
           nextRoomSlug: nextRoom?.slug ?? null,

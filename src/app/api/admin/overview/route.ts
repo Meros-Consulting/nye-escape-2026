@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { NYE_GAME_CONFIG, SEED_ROOMS } from "@/data/seed-nye";
+import { DEFAULT_STORY_ID, isValidStoryArcId } from "@/data/stories";
 import { isAdminRequestAuthenticated } from "@/lib/admin-auth";
 import { getGeminiModel } from "@/lib/gemini";
 import { getSupabaseServiceClient } from "@/lib/supabase/server";
@@ -25,6 +26,7 @@ export async function GET() {
         slug: NYE_GAME_CONFIG.slug,
         title: NYE_GAME_CONFIG.title,
         status: "live",
+        defaultStoryId: DEFAULT_STORY_ID,
         broadcast: null,
         endAt: null,
       },
@@ -104,6 +106,9 @@ export async function GET() {
       slug: game.slug,
       title: game.title,
       status: game.status,
+      defaultStoryId: isValidStoryArcId(game.default_story_id)
+        ? game.default_story_id
+        : DEFAULT_STORY_ID,
       broadcast: game.broadcast,
       endAt: game.end_at,
     },

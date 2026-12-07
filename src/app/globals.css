@@ -115,9 +115,56 @@ dialog::backdrop {
   animation: floatSparkle 3.2s ease-in-out infinite;
 }
 
+@keyframes cutsceneFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-cutscene-in {
+  animation: cutsceneFadeUp 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes slowSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-slow-spin {
+  animation: slowSpin 18s linear infinite;
+}
+
+@keyframes scanSweep {
+  0%,
+  100% {
+    transform: translateY(-28px);
+    opacity: 0.2;
+  }
+  50% {
+    transform: translateY(28px);
+    opacity: 0.7;
+  }
+}
+
+.animate-scan-sweep {
+  animation: scanSweep 3.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-shake,
-  .animate-sparkle {
+  .animate-sparkle,
+  .animate-cutscene-in,
+  .animate-slow-spin,
+  .animate-scan-sweep {
     animation: none;
   }
 }

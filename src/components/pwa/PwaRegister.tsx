@@ -7,8 +7,18 @@ export function PwaRegister() {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
       return;
     }
+
+    if (process.env.NODE_ENV !== "production") {
+      // Unregister any stale service workers in local dev so /_next/static CSS/JS never gets stuck cached
+      void navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+        .catch(() => {});
+      return;
+    }
+
     void navigator.serviceWorker.register("/sw.js").catch(() => {
-      // ignore SW registration errors in private browsing / dev
+      // ignore SW registration errors in private browsing
     });
   }, []);
 

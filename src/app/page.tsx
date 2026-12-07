@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowRight, Sparkles, Users } from "lucide-react";
+import { ArrowRight, Check, Sparkles, Users } from "lucide-react";
+import { DEFAULT_STORY_ID, STORY_ARC_LIST } from "@/data/stories";
 import { unlockAudio } from "@/lib/audio";
 import {
   clearPlayerSession,
@@ -13,13 +14,14 @@ import {
 } from "@/lib/session";
 import { getGameStore } from "@/lib/store";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
-import type { PlayerSession } from "@/types/game";
+import type { PlayerSession, StoryArcId } from "@/types/game";
 
 export default function LobbyPage() {
   const router = useRouter();
   const [tab, setTab] = useState<"create" | "join">("create");
   const [nickname, setNickname] = useState("");
   const [teamName, setTeamName] = useState("");
+  const [storyId, setStoryId] = useState<StoryArcId>(DEFAULT_STORY_ID);
   const [teamCode, setTeamCode] = useState("");
   const [rejoin, setRejoin] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +53,7 @@ export default function LobbyPage() {
               teamName: teamName.trim() || `${nickname.trim()}'s Team`,
               nickname: nickname.trim(),
               deviceId,
+              storyId,
             })
           : await store.joinTeam({
               teamCode: teamCode.trim().toUpperCase(),
@@ -63,7 +66,6 @@ export default function LobbyPage() {
       router.push("/play");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not enter game.");
-    } finally {
       setBusy(false);
     }
   };
@@ -182,24 +184,103 @@ export default function LobbyPage() {
             </div>
 
             {tab === "create" ? (
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="team-name"
-                  className="text-xs font-semibold uppercase tracking-wider text-[#98A2B3]"
-                >
-                  Team Name
-                </label>
-                <input
-                  id="team-name"
-                  type="text"
-                  maxLength={32}
-                  autoComplete="off"
-                  value={teamName}
-                  onChange={(e) => setTeamName(e.target.value)}
-                  placeholder="e.g. Team Starlight"
-                  className="h-14 w-full rounded-2xl border border-white/12 bg-[#1B202C] px-4 text-base text-[#F5F7FA] placeholder:text-[#667085] focus:border-[#E5B85B] focus:outline-none focus:ring-4 focus:ring-[#E5B85B]/15"
-                />
-              </div>
+              <>
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="team-name"
+                    className="text-xs font-semibold uppercase tracking-wider text-[#98A2B3]"
+                  >
+                    Team Name
+                  </label>
+                  <input
+                    id="team-name"
+                    type="text"
+                    maxLength={32}
+                    autoComplete="off"
+                    value={teamName}
+                    onChange={(e) => setTeamName(e.target.value)}
+                    placeholder="e.g. Team Starlight"
+                    className="h-14 w-full rounded-2xl border border-white/12 bg-[#1B202C] px-4 text-base text-[#F5F7FA] placeholder:text-[#667085] focus:border-[#E5B85B] focus:outline-none focus:ring-4 focus:ring-[#E5B85B]/15"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[#98A2B3]">
+                      Choose Your Story Arc
+                    </span>
+                    <span className="text-[11px] text-[#667085]">
+                      Same house clues · unique plot
+                    </span>
+                  </div>
+                  <div
+                    role="radiogroup"
+                    aria-label="Story arc"
+                    className="grid grid-cols-1 gap-2"
+                  >
+                    {STORY_ARC_LIST.map((arc) => {
+                      const selected = storyId === arc.id;
+                      return (
+                        <button
+                          key={arc.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          onClick={() => setStoryId(arc.id)}
+                          className={`flex items-start justify-between gap-3 rounded-2xl border p-3.5 text-left transition ${
+                            selected
+                              ? "bg-[#1B202C]"
+                              : "border-white/10 bg-[#0C0E13]/65 hover:border-white/20"
+                          }`}
+                          style={
+                            selected
+                              ? {
+                                  borderColor: arc.theme.badgeBorder,
+                                  boxShadow: `0 0 0 1px ${arc.theme.badgeBorder}`,
+                                }
+                              : undefined
+                          }
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="mb-1 flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-bold text-[#F5F7FA]">
+                                {arc.title}
+                              </span>
+                              <span
+                                className="rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+                                style={{
+                                  backgroundColor: arc.theme.badgeBg,
+                                  borderColor: arc.theme.badgeBorder,
+                                  color: arc.theme.accent,
+                                }}
+                              >
+                                {arc.genreBadge}
+                              </span>
+                            </div>
+                            <p className="text-xs leading-relaxed text-[#98A2B3]">
+                              {arc.tagline}
+                            </p>
+                          </div>
+                          <span
+                            className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border"
+                            style={
+                              selected
+                                ? {
+                                    backgroundColor: arc.theme.accent,
+                                    borderColor: arc.theme.accent,
+                                    color: "#0C0E13",
+                                  }
+                                : { borderColor: "rgba(255,255,255,0.2)" }
+                            }
+                          >
+                            {selected && <Check className="h-3 w-3 stroke-[3]" />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
             ) : (
               <>
                 <div className="flex flex-col gap-1.5">

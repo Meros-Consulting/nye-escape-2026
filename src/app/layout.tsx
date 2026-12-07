@@ -30,8 +30,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
-      <body className="nye-canvas min-h-dvh text-[#F5F7FA] antialiased selection:bg-[#E5B85B]/30">
+    <html lang="en" className="dark" suppressHydrationWarning>
+      <body
+        suppressHydrationWarning
+        className="nye-canvas min-h-dvh text-[#F5F7FA] antialiased selection:bg-[#E5B85B]/30"
+      >
         <PwaRegister />
         {children}
       </body>
