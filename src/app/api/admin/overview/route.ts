@@ -79,6 +79,9 @@ export async function GET() {
     entryCode: r.entry_code,
     qrToken: r.qr_token,
     rewardMessage: r.reward_message || "",
+    photoUrls: Array.isArray(r.photo_urls)
+      ? (r.photo_urls as unknown[]).filter((u): u is string => typeof u === "string")
+      : [],
     tasks: (tasks ?? [])
       .filter((t) => t.room_id === r.id)
       .map((t) => ({
