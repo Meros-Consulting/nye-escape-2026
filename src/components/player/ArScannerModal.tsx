@@ -4,6 +4,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import dynamic from "next/dynamic";
 import jsQR from "jsqr";
 import {
+  AlertTriangle,
+  BatteryMedium,
   Box,
   CameraOff,
   Compass,
@@ -15,6 +17,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { DrVanceAvatar } from "@/components/player/ar/DrVanceAvatar";
 import {
   estimatePoseFromQrQuad,
   lerpMarkerPose,
@@ -545,13 +548,45 @@ export function ArScannerModal({
             }}
           />
 
+          {/* Handheld Field Communicator Bezel Overlay (matches 0:05–0:10 of zombie_escape.mp4:
+              corner white L-brackets, red warning triangle badge on left, "R [battery]" on top-right,
+              and brass-riveted industrial frame accents!) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-3 bottom-44 top-32 rounded-3xl border border-[#B8843B]/35 shadow-[inset_0_0_36px_rgba(6,16,11,0.65)]"
+          >
+            {/* 4 Corner CRT Viewfinder L-Brackets (exact match to 0:06 screen corners) */}
+            <span className="absolute left-3.5 top-3.5 h-5 w-5 border-l-2 border-t-2 border-white/80" />
+            <span className="absolute right-3.5 top-3.5 h-5 w-5 border-r-2 border-t-2 border-white/80" />
+            <span className="absolute bottom-3.5 left-3.5 h-5 w-5 border-b-2 border-l-2 border-white/80" />
+            <span className="absolute bottom-3.5 right-3.5 h-5 w-5 border-b-2 border-r-2 border-white/80" />
+
+            {/* Top-left Red Warning Triangle HUD Indicator (0:06) */}
+            <div className="absolute left-6 top-5 flex items-center gap-1.5 rounded-md border border-[#F87171]/45 bg-[#2A0E11]/70 px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#F87171]">
+              <AlertTriangle className="h-3 w-3" />
+              <span>{storyId === "zombie-outbreak" ? "BIO-LINK" : "LIVE FEED"}</span>
+            </div>
+
+            {/* Top-right "R [Battery]" CRT Telemetry Indicator (0:06 & 0:16) */}
+            <div className="font-mono-tabular absolute right-6 top-5 flex items-center gap-1.5 text-[11px] font-bold text-emerald-200/90">
+              <span>R</span>
+              <BatteryMedium className="h-4 w-4 text-[#4ADE80]" />
+            </div>
+
+            {/* 4 Brass Corner Rivets */}
+            <span className="absolute -left-1 -top-1 h-2.5 w-2.5 rounded-full border border-[#3B250E] bg-[#C8963E]" />
+            <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-[#3B250E] bg-[#C8963E]" />
+            <span className="absolute -bottom-1 -left-1 h-2.5 w-2.5 rounded-full border border-[#3B250E] bg-[#C8963E]" />
+            <span className="absolute -bottom-1 -right-1 h-2.5 w-2.5 rounded-full border border-[#3B250E] bg-[#C8963E]" />
+          </div>
+
           {/* MODE 1 HUD: Object Targeting Reticle & Animated Laser Sweep */}
           {mode === "object-scan" && (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 flex items-center justify-center"
             >
-              <div className="relative h-60 w-60">
+              <div className="relative h-56 w-56">
                 <span
                   className="absolute left-0 top-0 h-8 w-8 rounded-tl-2xl border-l-[3px] border-t-[3px]"
                   style={{ borderColor: story.theme.accent }}
@@ -741,33 +776,49 @@ export function ArScannerModal({
                     />
                   </div>
 
-                  <div className="mb-1 text-xs font-bold text-[#F5F7FA]">
-                    {scanResult.detectedLabel}
+                  <div className="flex items-start gap-3">
+                    <DrVanceAvatar
+                      storyId={storyId}
+                      accentHex={story.theme.accent}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="mb-0.5 text-xs font-bold text-[#F5F7FA]">
+                        {scanResult.detectedLabel}
+                      </div>
+                      <p className="text-xs leading-relaxed text-slate-300">
+                        <strong style={{ color: story.theme.accent }}>
+                          {storyId === "zombie-outbreak"
+                            ? "DR. VANCE:"
+                            : `${scanResult.commsSpeaker}:`}
+                        </strong>{" "}
+                        {scanResult.commsMessage}
+                      </p>
+                    </div>
                   </div>
-                  <p className="text-xs leading-relaxed text-slate-300">
-                    <strong style={{ color: story.theme.accent }}>
-                      {scanResult.commsSpeaker}:
-                    </strong>{" "}
-                    {scanResult.commsMessage}
-                  </p>
                 </div>
               ) : (
-                <div className="rounded-2xl border border-white/10 bg-[#141821]/85 px-4 py-3 text-xs text-slate-300 backdrop-blur-md">
-                  {activeTask ? (
-                    <>
-                      Hold your phone up to any object in{" "}
-                      <strong className="text-white">{roomName}</strong> and tap{" "}
-                      <strong style={{ color: story.theme.accent }}>
-                        Analyze Object
-                      </strong>{" "}
-                      to test if it links to <em>{activeTask.title}</em>.
-                    </>
-                  ) : (
-                    <>
-                      Unlock a room clue to run live object resonance scans, or switch
-                      to <strong>Table Props</strong> / <strong>Window AR</strong> above!
-                    </>
-                  )}
+                <div className="flex items-center gap-3 rounded-2xl border border-[#B8843B]/35 bg-[#141821]/90 px-3.5 py-3 text-xs text-slate-300 backdrop-blur-md">
+                  <DrVanceAvatar
+                    storyId={storyId}
+                    accentHex={story.theme.accent}
+                  />
+                  <div>
+                    {activeTask ? (
+                      <>
+                        Hold your communicator up to any object in{" "}
+                        <strong className="text-white">{roomName}</strong> and tap{" "}
+                        <strong style={{ color: story.theme.accent }}>
+                          Analyze Object
+                        </strong>{" "}
+                        to scan for <em>{activeTask.title}</em>!
+                      </>
+                    ) : (
+                      <>
+                        Unlock a room clue to run live object scans, or tap{" "}
+                        <strong>Table Props</strong> / <strong>Window AR</strong> above!
+                      </>
+                    )}
+                  </div>
                 </div>
               )}
 
