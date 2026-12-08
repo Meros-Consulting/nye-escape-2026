@@ -71,9 +71,15 @@ body {
   box-shadow: none;
 }
 
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
 dialog::backdrop {
   background: rgba(6, 8, 12, 0.78);
   backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 @keyframes shake {

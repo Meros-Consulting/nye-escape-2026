@@ -125,6 +125,7 @@ export interface PlayerSession {
   teamName: string;
   nickname: string;
   deviceId: string;
+  gameSlug?: string;
 }
 
 export interface PublicTaskState {
@@ -154,6 +155,7 @@ export interface PublicRoomSummary {
 
 export interface TeamPlayState {
   mode: "supabase" | "solo-demo";
+  gameSlug?: string;
   gameTitle: string;
   gameStatus: GameStatus;
   storyId: StoryArcId;

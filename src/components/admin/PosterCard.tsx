@@ -8,11 +8,18 @@ import type { SeedRoom } from "@/types/game";
 interface PosterCardProps {
   room: SeedRoom;
   baseUrl: string;
+  gameSlug?: string;
+  gameTitle?: string;
 }
 
-export function PosterCard({ room, baseUrl }: PosterCardProps) {
+export function PosterCard({
+  room,
+  baseUrl,
+  gameSlug,
+  gameTitle = "House Escape",
+}: PosterCardProps) {
   const [svgMarkup, setSvgMarkup] = useState<string>("");
-  const enterUrl = buildRoomEnterUrl(baseUrl, room.slug, room.qrToken);
+  const enterUrl = buildRoomEnterUrl(baseUrl, room.slug, room.qrToken, gameSlug);
 
   useEffect(() => {
     let active = true;
@@ -33,7 +40,7 @@ export function PosterCard({ room, baseUrl }: PosterCardProps) {
     <article className="print-page mx-auto flex min-h-[255mm] w-full max-w-[460px] flex-col items-center justify-between rounded-2xl bg-white px-10 py-12 text-center text-[#0C0E13] shadow-2xl">
       <div>
         <p className="mb-2 text-xs font-bold uppercase tracking-[0.22em] text-slate-500">
-          NYE Escape 2026 · Room 0{room.sortOrder}
+          {gameTitle} · Room {String(room.sortOrder).padStart(2, "0")}
         </p>
         <h2 className="text-4xl font-extrabold tracking-tight text-[#0C0E13]">
           {room.name.toUpperCase()}
@@ -62,7 +69,7 @@ export function PosterCard({ room, baseUrl }: PosterCardProps) {
           )}
         </div>
         <p className="mt-5 text-base font-semibold text-slate-800">
-          Scan with NYE Escape in-app scanner or phone camera
+          Scan with the in-app scanner or phone camera
         </p>
         <p className="mt-1 text-xs text-slate-500">
           Your team must be assigned to this room before it unlocks.

@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Lock, X } from "lucide-react";
+import { Box, Lock, X } from "lucide-react";
 import { StoryRewardIcon } from "@/components/player/StoryRewardIcon";
 import { getCollectedRewards, getStoryArc } from "@/lib/story-engine";
-import type { StoryArcId } from "@/types/game";
+import type { StoryArcId, StoryRewardItem } from "@/types/game";
 
 interface MissionDrawerProps {
   open: boolean;
@@ -12,6 +12,7 @@ interface MissionDrawerProps {
   roomsCleared: number;
   totalRooms: number;
   onClose: () => void;
+  onProjectRewardInAr?: (reward: StoryRewardItem) => void;
 }
 
 export function MissionDrawer({
@@ -20,6 +21,7 @@ export function MissionDrawer({
   roomsCleared,
   totalRooms,
   onClose,
+  onProjectRewardInAr,
 }: MissionDrawerProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const story = getStoryArc(storyId);
@@ -137,6 +139,24 @@ export function MissionDrawer({
                     ? reward.description
                     : "Clear another room to unlock this story reward."}
                 </p>
+                {unlocked && onProjectRewardInAr && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onProjectRewardInAr(reward);
+                    }}
+                    className="mt-2 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition hover:brightness-110"
+                    style={{
+                      backgroundColor: story.theme.badgeBg,
+                      borderColor: story.theme.badgeBorder,
+                      color: story.theme.accent,
+                    }}
+                  >
+                    <Box className="h-3 w-3" />
+                    Project on Table (AR)
+                  </button>
+                )}
               </div>
             </div>
           ))}
