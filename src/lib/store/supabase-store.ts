@@ -17,13 +17,16 @@ export class SupabaseGameStore implements GameStore {
   constructor(private readonly client: SupabaseClient) {}
 
   async createTeam(params: {
+    gameSlug?: string;
     teamName: string;
     nickname: string;
     deviceId: string;
     storyId?: StoryArcId;
   }): Promise<PlayerSession> {
     const gameSlug =
-      process.env.NEXT_PUBLIC_GAME_SLUG || NYE_GAME_CONFIG.slug;
+      params.gameSlug ||
+      process.env.NEXT_PUBLIC_GAME_SLUG ||
+      NYE_GAME_CONFIG.slug;
     const { data, error } = await this.client.rpc("create_team", {
       p_game_slug: gameSlug,
       p_team_name: params.teamName,
@@ -38,6 +41,7 @@ export class SupabaseGameStore implements GameStore {
       teamName: data.teamName,
       nickname: data.nickname,
       deviceId: params.deviceId,
+      gameSlug: data.gameSlug ?? gameSlug,
     };
   }
 
@@ -60,6 +64,7 @@ export class SupabaseGameStore implements GameStore {
       teamName: data.teamName,
       nickname: data.nickname,
       deviceId: params.deviceId,
+      gameSlug: data.gameSlug,
     };
   }
 

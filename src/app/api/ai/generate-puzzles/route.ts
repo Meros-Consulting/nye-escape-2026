@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { isAdminRequestAuthenticated } from "@/lib/admin-auth";
+import { canHostAccessGame, getAuthenticatedHost } from "@/lib/host-auth";
 import { generateRoomPuzzlesFromPhotos, getGeminiModel } from "@/lib/gemini";
 import { getSupabaseServiceClient } from "@/lib/supabase/server";
 
@@ -63,9 +63,12 @@ async function fetchStoredPhotoAsInline(
 }
 
 export async function POST(request: Request) {
-  const authed = await isAdminRequestAuthenticated();
-  if (!authed) {
-    return NextResponse.json({ error: "Admin session required" }, { status: 401 });
+  const auth = await getAuthenticatedHost();
+  if (auth.status === "unauthenticated") {
+    return NextResponse.json({ error: "Host sign-in required" }, { status: 401 });
+  }
+  if (auth.status === "not_invited") {
+    return NextResponse.json({ error: "Host invite required" }, { status: 403 });
   }
 
   let parsedBody: z.infer<typeof RequestSchema>;
@@ -85,6 +88,26 @@ export async function POST(request: Request) {
   }
 
   try {
+    const supabase = getSupabaseServiceClient();
+    if (supabase && parsedBody.roomId) {
+      const { data: roomRow } = await supabase
+        .from("rooms")
+        .select("id, game_id")
+        .eq("id", parsedBody.roomId)
+        .maybeSingle();
+      if (!roomRow) {
+        return NextResponse.json({ error: "Room not found" }, { status: 404 });
+      }
+      const { data: parentGame } = await supabase
+        .from("games")
+        .select("owner_id")
+        .eq("id", roomRow.game_id)
+        .maybeSingle();
+      if (!canHostAccessGame(auth.host, parentGame?.owner_id)) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+    }
+
     const resolvedImages = parsedBody.images?.length
       ? parsedBody.images
       : await Promise.all(
@@ -99,7 +122,6 @@ export async function POST(request: Request) {
     });
 
     let savedToDb = false;
-    const supabase = getSupabaseServiceClient();
     if (supabase && parsedBody.roomId && parsedBody.autoSave !== false) {
       const { error: delErr } = await supabase
         .from("tasks")

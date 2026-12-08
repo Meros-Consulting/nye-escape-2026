@@ -35,4 +35,21 @@ describe("QR payload builder & parser", () => {
     expect(parseRoomQrPayload("   ")).toBeNull();
     expect(parseRoomQrPayload("https://nye-escape.netlify.app/enter/the-kitchen")).toBeNull();
   });
+
+  it("builds and parses game-scoped doorway URLs (/g/<gameSlug>/enter/<roomSlug>)", () => {
+    const url = buildRoomEnterUrl(
+      "https://nye-escape.netlify.app/",
+      "the-kitchen",
+      "abc123token",
+      "sarahs-30th",
+    );
+    expect(url).toBe(
+      "https://nye-escape.netlify.app/g/sarahs-30th/enter/the-kitchen?k=abc123token",
+    );
+    expect(parseRoomQrPayload(url)).toEqual({
+      gameSlug: "sarahs-30th",
+      roomSlug: "the-kitchen",
+      codeOrToken: "abc123token",
+    });
+  });
 });

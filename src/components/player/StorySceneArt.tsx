@@ -17,6 +17,7 @@ const STORY_VIDEO_CLIPS: Partial<
     1: "/stories/zombie-outbreak/act-1.mp4",
     2: "/stories/zombie-outbreak/act-2.mp4",
     3: "/stories/zombie-outbreak/act-3.mp4",
+    4: "/stories/zombie-outbreak/act-4.mp4",
   },
 };
 

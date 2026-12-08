@@ -1,13 +1,22 @@
 import { NextResponse } from "next/server";
 import { NYE_GAME_CONFIG } from "@/data/seed-nye";
 import { isValidStoryArcId } from "@/data/stories";
-import { isAdminRequestAuthenticated } from "@/lib/admin-auth";
+import {
+  generateGameJoinCode,
+  generateRoomEntryCode,
+  generateRoomQrToken,
+  slugifyText,
+} from "@/lib/escape-helpers";
+import { canHostAccessGame, getAuthenticatedHost } from "@/lib/host-auth";
 import { getSupabaseServiceClient } from "@/lib/supabase/server";
 
 export async function POST(request: Request) {
-  const authed = await isAdminRequestAuthenticated();
-  if (!authed) {
-    return NextResponse.json({ error: "Admin session required" }, { status: 401 });
+  const auth = await getAuthenticatedHost();
+  if (auth.status === "unauthenticated") {
+    return NextResponse.json({ error: "Host sign-in required" }, { status: 401 });
+  }
+  if (auth.status === "not_invited") {
+    return NextResponse.json({ error: "Host invite required" }, { status: 403 });
   }
 
   const supabase = getSupabaseServiceClient();
@@ -22,15 +31,25 @@ export async function POST(request: Request) {
     });
   }
 
-  const gameSlug = process.env.NEXT_PUBLIC_GAME_SLUG || NYE_GAME_CONFIG.slug;
-  const { data: game } = await supabase
-    .from("games")
-    .select("id, end_at")
-    .eq("slug", gameSlug)
-    .single();
+  const gameId = typeof body.gameId === "string" && body.gameId.trim() ? body.gameId.trim() : null;
+  const gameSlug =
+    (typeof body.gameSlug === "string" && body.gameSlug.trim()) ||
+    process.env.NEXT_PUBLIC_GAME_SLUG ||
+    NYE_GAME_CONFIG.slug;
+
+  const { data: game } = gameId
+    ? await supabase.from("games").select("*").eq("id", gameId).maybeSingle()
+    : await supabase.from("games").select("*").eq("slug", gameSlug).maybeSingle();
 
   if (!game) {
-    return NextResponse.json({ error: "Game not found" }, { status: 404 });
+    return NextResponse.json({ error: "Escape not found" }, { status: 404 });
+  }
+
+  if (!canHostAccessGame(auth.host, game.owner_id)) {
+    return NextResponse.json(
+      { error: "You do not have permission to modify this escape." },
+      { status: 403 },
+    );
   }
 
   switch (action) {
@@ -53,6 +72,15 @@ export async function POST(request: Request) {
     case "game_status": {
       const status = String(body.status || "live");
       await supabase.from("games").update({ status }).eq("id", game.id);
+      return NextResponse.json({ ok: true });
+    }
+
+    case "update_game_title": {
+      const title = String(body.title || "").trim();
+      if (title.length < 2) {
+        return NextResponse.json({ error: "Title too short" }, { status: 400 });
+      }
+      await supabase.from("games").update({ title }).eq("id", game.id);
       return NextResponse.json({ ok: true });
     }
 
@@ -83,12 +111,30 @@ export async function POST(request: Request) {
           current_room_unlocked: true,
           room_started_at: new Date().toISOString(),
         })
-        .eq("id", teamId);
+        .eq("id", teamId)
+        .eq("game_id", game.id);
       return NextResponse.json({ ok: true });
     }
 
     case "resolve_help": {
       const helpId = String(body.helpId || "");
+      const { data: helpRow } = await supabase
+        .from("help_requests")
+        .select("id, team_id")
+        .eq("id", helpId)
+        .maybeSingle();
+      if (!helpRow) {
+        return NextResponse.json({ error: "Help request not found" }, { status: 404 });
+      }
+      const { data: teamRow } = await supabase
+        .from("teams")
+        .select("id")
+        .eq("id", helpRow.team_id)
+        .eq("game_id", game.id)
+        .maybeSingle();
+      if (!teamRow) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
       await supabase
         .from("help_requests")
         .update({ resolved_at: new Date().toISOString() })
@@ -101,6 +147,15 @@ export async function POST(request: Request) {
       const tasks = (body.tasks as Array<Record<string, unknown>>) || [];
       if (!roomId) {
         return NextResponse.json({ error: "roomId required" }, { status: 400 });
+      }
+      const { data: room } = await supabase
+        .from("rooms")
+        .select("id")
+        .eq("id", roomId)
+        .eq("game_id", game.id)
+        .maybeSingle();
+      if (!room) {
+        return NextResponse.json({ error: "Room not found in this escape" }, { status: 404 });
       }
       const { error: delErr } = await supabase
         .from("tasks")
@@ -137,6 +192,199 @@ export async function POST(request: Request) {
         }
       }
       return NextResponse.json({ ok: true });
+    }
+
+    case "add_room": {
+      const name = String(body.name || "").trim();
+      const subtitle = String(body.subtitle || "").trim() || null;
+      const rewardMessage =
+        String(body.rewardMessage || "").trim() ||
+        `${name || "Room"} cleared! Proceed to your next room.`;
+      if (!name) {
+        return NextResponse.json({ error: "Room name required" }, { status: 400 });
+      }
+      const { data: existingRooms } = await supabase
+        .from("rooms")
+        .select("slug, sort_order")
+        .eq("game_id", game.id);
+
+      const usedSlugs = new Set((existingRooms ?? []).map((r) => r.slug));
+      const nextOrder =
+        Math.max(0, ...(existingRooms ?? []).map((r) => Number(r.sort_order) || 0)) + 1;
+      let slug = slugifyText(name, `room-${nextOrder}`);
+      if (usedSlugs.has(slug)) {
+        slug = `${slug}-${nextOrder}`;
+      }
+
+      const { data: created, error: insErr } = await supabase
+        .from("rooms")
+        .insert({
+          game_id: game.id,
+          slug,
+          name,
+          subtitle,
+          sort_order: nextOrder,
+          entry_code: generateRoomEntryCode(),
+          qr_token: generateRoomQrToken(),
+          reward_message: rewardMessage,
+        })
+        .select("*")
+        .single();
+
+      if (insErr || !created) {
+        return NextResponse.json(
+          { error: `Could not add room: ${insErr?.message || "Unknown error"}` },
+          { status: 500 },
+        );
+      }
+      return NextResponse.json({ ok: true, room: created });
+    }
+
+    case "update_room": {
+      const roomId = String(body.roomId || "");
+      if (!roomId) {
+        return NextResponse.json({ error: "roomId required" }, { status: 400 });
+      }
+      const updates: Record<string, unknown> = {};
+      if (typeof body.name === "string" && body.name.trim()) {
+        updates.name = body.name.trim();
+      }
+      if (typeof body.subtitle === "string") {
+        updates.subtitle = body.subtitle.trim() || null;
+      }
+      if (typeof body.rewardMessage === "string") {
+        updates.reward_message = body.rewardMessage.trim();
+      }
+      if (body.regenerateCodes === true) {
+        updates.entry_code = generateRoomEntryCode();
+        updates.qr_token = generateRoomQrToken();
+      }
+      const { error: updErr } = await supabase
+        .from("rooms")
+        .update(updates)
+        .eq("id", roomId)
+        .eq("game_id", game.id);
+      if (updErr) {
+        return NextResponse.json({ error: updErr.message }, { status: 500 });
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    case "delete_room": {
+      const roomId = String(body.roomId || "");
+      if (!roomId) {
+        return NextResponse.json({ error: "roomId required" }, { status: 400 });
+      }
+      const { error: delErr } = await supabase
+        .from("rooms")
+        .delete()
+        .eq("id", roomId)
+        .eq("game_id", game.id);
+      if (delErr) {
+        return NextResponse.json({ error: delErr.message }, { status: 500 });
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    case "reset_game": {
+      await supabase.from("teams").delete().eq("game_id", game.id);
+      await supabase.from("activity_events").delete().eq("game_id", game.id);
+      await supabase
+        .from("games")
+        .update({ broadcast: null, broadcast_at: null, status: "lobby" })
+        .eq("id", game.id);
+      return NextResponse.json({ ok: true });
+    }
+
+    case "archive_game": {
+      const archived = Boolean(body.archived);
+      await supabase
+        .from("games")
+        .update({ archived_at: archived ? new Date().toISOString() : null })
+        .eq("id", game.id);
+      return NextResponse.json({ ok: true });
+    }
+
+    case "clone_game": {
+      const newTitle =
+        (typeof body.title === "string" && body.title.trim()) ||
+        `${game.title} (Copy)`;
+      const baseSlug = slugifyText(newTitle, "escape");
+      const newSlug = `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`;
+
+      const { data: clonedGame, error: cloneErr } = await supabase
+        .from("games")
+        .insert({
+          owner_id: auth.host.userId,
+          slug: newSlug,
+          join_code: generateGameJoinCode(),
+          title: newTitle,
+          status: "setup",
+          default_story_id: game.default_story_id,
+          timezone: game.timezone,
+        })
+        .select("id, slug, join_code, title")
+        .single();
+
+      if (cloneErr || !clonedGame) {
+        return NextResponse.json(
+          { error: cloneErr?.message || "Could not clone escape" },
+          { status: 500 },
+        );
+      }
+
+      const { data: sourceRooms } = await supabase
+        .from("rooms")
+        .select("*")
+        .eq("game_id", game.id)
+        .order("sort_order", { ascending: true });
+
+      for (const r of sourceRooms ?? []) {
+        const { data: newRoom } = await supabase
+          .from("rooms")
+          .insert({
+            game_id: clonedGame.id,
+            slug: r.slug,
+            name: r.name,
+            subtitle: r.subtitle,
+            sort_order: r.sort_order,
+            entry_code: generateRoomEntryCode(),
+            qr_token: generateRoomQrToken(),
+            reward_message: r.reward_message,
+            photo_urls: r.photo_urls ?? [],
+          })
+          .select("id")
+          .single();
+
+        if (!newRoom) continue;
+
+        const { data: sourceTasks } = await supabase
+          .from("tasks")
+          .select("*")
+          .eq("room_id", r.id)
+          .order("sort_order", { ascending: true });
+
+        if (sourceTasks && sourceTasks.length > 0) {
+          await supabase.from("tasks").insert(
+            sourceTasks.map((t) => ({
+              room_id: newRoom.id,
+              sort_order: t.sort_order,
+              status: t.status,
+              title: t.title,
+              prompt: t.prompt,
+              input_type: t.input_type,
+              placeholder: t.placeholder,
+              format_hint: t.format_hint,
+              accepted_answers: t.accepted_answers,
+              answer_parts: t.answer_parts,
+              hints: t.hints,
+              physical_dependencies: t.physical_dependencies,
+            })),
+          );
+        }
+      }
+
+      return NextResponse.json({ ok: true, game: clonedGame });
     }
 
     default:
