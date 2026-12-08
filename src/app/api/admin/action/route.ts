@@ -102,9 +102,18 @@ export async function POST(request: Request) {
       if (!roomId) {
         return NextResponse.json({ error: "roomId required" }, { status: 400 });
       }
-      await supabase.from("tasks").delete().eq("room_id", roomId);
+      const { error: delErr } = await supabase
+        .from("tasks")
+        .delete()
+        .eq("room_id", roomId);
+      if (delErr) {
+        return NextResponse.json(
+          { error: `Could not update tasks: ${delErr.message}` },
+          { status: 500 },
+        );
+      }
       if (tasks.length > 0) {
-        await supabase.from("tasks").insert(
+        const { error: insErr } = await supabase.from("tasks").insert(
           tasks.map((t, idx) => ({
             room_id: roomId,
             sort_order: idx + 1,
@@ -120,6 +129,12 @@ export async function POST(request: Request) {
             physical_dependencies: t.physicalDependencies ?? [],
           })),
         );
+        if (insErr) {
+          return NextResponse.json(
+            { error: `Could not save tasks: ${insErr.message}` },
+            { status: 500 },
+          );
+        }
       }
       return NextResponse.json({ ok: true });
     }

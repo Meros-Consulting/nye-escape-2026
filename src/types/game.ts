@@ -115,6 +115,7 @@ export interface SeedRoom {
   entryCode: string;
   qrToken: string;
   rewardMessage: string;
+  photoUrls?: string[];
   tasks: SeedTask[];
 }
 

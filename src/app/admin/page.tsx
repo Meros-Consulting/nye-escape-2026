@@ -75,7 +75,10 @@ export default function HostAdminPage() {
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   // AI Photo Drafting state
-  const [photos, setPhotos] = useState<ResizedPhoto[]>([]);
+  const [localPhotosByRoom, setLocalPhotosByRoom] = useState<
+    Record<string, ResizedPhoto[]>
+  >({});
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [hostNotes, setHostNotes] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -166,40 +169,134 @@ export default function HostAdminPage() {
     setOverview(null);
   };
 
+  const storedPhotoUrls = activeRoom?.photoUrls ?? [];
+  const localPhotos = activeRoom ? localPhotosByRoom[activeRoom.slug] ?? [] : [];
+  const totalPhotoCount =
+    overview?.mode === "supabase" ? storedPhotoUrls.length : localPhotos.length;
+
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []).slice(0, 6);
-    if (files.length === 0) return;
+    e.target.value = "";
+    if (!activeRoom || files.length === 0) return;
+
     setAiError(null);
+    setPhotoBusy(true);
     try {
       const resized = await Promise.all(files.map((f) => resizeRoomPhoto(f)));
-      setPhotos((prev) => [...prev, ...resized].slice(0, 6));
+
+      if (overview?.mode === "supabase") {
+        const res = await fetch("/api/admin/photos", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            roomId: activeRoom.id,
+            roomSlug: activeRoom.slug,
+            images: resized.map((p) => ({
+              name: p.name,
+              mimeType: p.mimeType,
+              base64Data: p.base64Data,
+            })),
+          }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          photoUrls?: string[];
+          error?: string;
+        };
+        if (!res.ok || !data.photoUrls) {
+          setAiError(data.error || `Photo upload failed (HTTP ${res.status}).`);
+          return;
+        }
+        setRoomsDraft((prev) =>
+          prev.map((r) =>
+            r.id === activeRoom.id ? { ...r, photoUrls: data.photoUrls } : r,
+          ),
+        );
+        setStatusNotice(
+          `Stored ${resized.length} photo${resized.length === 1 ? "" : "s"} for ${activeRoom.name}.`,
+        );
+      } else {
+        setLocalPhotosByRoom((prev) => ({
+          ...prev,
+          [activeRoom.slug]: [...(prev[activeRoom.slug] ?? []), ...resized].slice(
+            0,
+            6,
+          ),
+        }));
+      }
     } catch {
-      setAiError("Could not process one of the selected photos.");
+      setAiError("Could not process or upload one of the selected photos.");
+    } finally {
+      setPhotoBusy(false);
     }
-    e.target.value = "";
+  };
+
+  const handleDeleteStoredPhoto = async (photoUrl: string) => {
+    if (!activeRoom || photoBusy) return;
+    setAiError(null);
+    setPhotoBusy(true);
+    try {
+      const res = await fetch("/api/admin/photos", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ roomId: activeRoom.id, photoUrl }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        photoUrls?: string[];
+        error?: string;
+      };
+      if (!res.ok || !data.photoUrls) {
+        setAiError(data.error || "Could not remove photo.");
+        return;
+      }
+      setRoomsDraft((prev) =>
+        prev.map((r) =>
+          r.id === activeRoom.id ? { ...r, photoUrls: data.photoUrls } : r,
+        ),
+      );
+      setStatusNotice(`Removed photo from ${activeRoom.name}.`);
+    } catch {
+      setAiError("Network error while removing photo.");
+    } finally {
+      setPhotoBusy(false);
+    }
   };
 
   const handleGenerateDrafts = async () => {
-    if (!activeRoom || photos.length === 0 || aiBusy) return;
+    if (!activeRoom || totalPhotoCount === 0 || aiBusy) return;
     setAiBusy(true);
     setAiError(null);
     try {
+      const payload =
+        overview?.mode === "supabase"
+          ? {
+              roomId: activeRoom.id,
+              roomName: activeRoom.name,
+              roomSubtitle: activeRoom.subtitle,
+              hostNotes,
+              autoSave: true,
+              photoUrls: storedPhotoUrls,
+            }
+          : {
+              roomName: activeRoom.name,
+              roomSubtitle: activeRoom.subtitle,
+              hostNotes,
+              images: localPhotos.map((p) => ({
+                mimeType: p.mimeType,
+                base64Data: p.base64Data,
+              })),
+            };
+
       const res = await fetch("/api/ai/generate-puzzles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          roomName: activeRoom.name,
-          roomSubtitle: activeRoom.subtitle,
-          hostNotes,
-          images: photos.map((p) => ({
-            mimeType: p.mimeType,
-            base64Data: p.base64Data,
-          })),
-        }),
+        body: JSON.stringify(payload),
       });
       const rawBody = await res.text();
       let data: {
         model?: string;
+        savedToDb?: boolean;
         puzzles?: Array<
           Omit<SeedTask, "id" | "roomSlug" | "sortOrder" | "status"> & {
             needsCountVerification?: boolean;
@@ -230,32 +327,39 @@ export default function HostAdminPage() {
         return;
       }
 
-      const drafted: SeedTask[] = data.puzzles.map((p, idx) => ({
-        id: `draft-${activeRoom.slug}-${Date.now()}-${idx}`,
-        roomSlug: activeRoom.slug,
-        sortOrder: idx + 1,
-        status: "draft",
-        title: p.title,
-        prompt: p.prompt,
-        inputType: p.inputType,
-        placeholder: p.placeholder || "",
-        formatHint: p.formatHint || "",
-        acceptedAnswers: p.acceptedAnswers,
-        answerParts: p.answerParts,
-        hints: p.hints,
-        physicalDependencies: p.needsCountVerification
-          ? ["⚠ Verify exact count in room", ...p.physicalDependencies]
-          : p.physicalDependencies,
-      }));
+      if (data.savedToDb) {
+        await loadOverview();
+        setStatusNotice(
+          `Drafted & stored ${data.puzzles.length} challenges in Supabase with ${data.model}. Review, publish, and save when ready.`,
+        );
+      } else {
+        const drafted: SeedTask[] = data.puzzles.map((p, idx) => ({
+          id: `draft-${activeRoom.slug}-${Date.now()}-${idx}`,
+          roomSlug: activeRoom.slug,
+          sortOrder: idx + 1,
+          status: "draft",
+          title: p.title,
+          prompt: p.prompt,
+          inputType: p.inputType,
+          placeholder: p.placeholder || "",
+          formatHint: p.formatHint || "",
+          acceptedAnswers: p.acceptedAnswers,
+          answerParts: p.answerParts,
+          hints: p.hints,
+          physicalDependencies: p.needsCountVerification
+            ? ["⚠ Verify exact count in room", ...p.physicalDependencies]
+            : p.physicalDependencies,
+        }));
 
-      setRoomsDraft((prev) =>
-        prev.map((r) =>
-          r.slug === activeRoom.slug ? { ...r, tasks: drafted } : r,
-        ),
-      );
-      setStatusNotice(
-        `Drafted ${drafted.length} puzzles with ${data.model}. Verify in room and click Save Room Tasks.`,
-      );
+        setRoomsDraft((prev) =>
+          prev.map((r) =>
+            r.slug === activeRoom.slug ? { ...r, tasks: drafted } : r,
+          ),
+        );
+        setStatusNotice(
+          `Drafted ${drafted.length} puzzles with ${data.model}. Verify in room and click Save Room Tasks.`,
+        );
+      }
     } catch (err) {
       setAiError(
         err instanceof Error
@@ -269,23 +373,31 @@ export default function HostAdminPage() {
 
   const toggleTaskPublished = (taskId: string) => {
     if (!activeRoom) return;
+    const updatedTasks = activeRoom.tasks.map((t) =>
+      t.id === taskId
+        ? {
+            ...t,
+            status: (t.status === "published" ? "draft" : "published") as
+              | "draft"
+              | "published",
+          }
+        : t,
+    );
     setRoomsDraft((prev) =>
       prev.map((r) =>
-        r.slug === activeRoom.slug
-          ? {
-              ...r,
-              tasks: r.tasks.map((t) =>
-                t.id === taskId
-                  ? {
-                      ...t,
-                      status: t.status === "published" ? "draft" : "published",
-                    }
-                  : t,
-              ),
-            }
-          : r,
+        r.slug === activeRoom.slug ? { ...r, tasks: updatedTasks } : r,
       ),
     );
+    if (overview?.mode === "supabase") {
+      void sendAdminAction(
+        {
+          action: "save_room_tasks",
+          roomId: activeRoom.id,
+          tasks: updatedTasks,
+        },
+        `Updated publish status for ${activeRoom.name}.`,
+      );
+    }
   };
 
   const updateTaskAnswers = (taskId: string, csv: string) => {
@@ -313,6 +425,7 @@ export default function HostAdminPage() {
     successMsg: string,
   ) => {
     setStatusNotice(null);
+    setAiError(null);
     const res = await fetch("/api/admin/action", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -321,6 +434,9 @@ export default function HostAdminPage() {
     if (res.ok) {
       setStatusNotice(successMsg);
       await loadOverview();
+    } else {
+      const errData = (await res.json().catch(() => ({}))) as { error?: string };
+      setAiError(errData.error || `Action failed (HTTP ${res.status}).`);
     }
   };
 
@@ -484,7 +600,6 @@ export default function HostAdminPage() {
                     type="button"
                     onClick={() => {
                       setSelectedSlug(room.slug);
-                      setPhotos([]);
                       setAiError(null);
                     }}
                     className={`flex items-center justify-between rounded-2xl border px-3.5 py-3 text-left transition ${
@@ -575,11 +690,14 @@ export default function HostAdminPage() {
               <div className="mb-3 flex flex-wrap items-center gap-2.5">
                 <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-[#1B202C] px-3.5 text-xs font-semibold hover:border-white/30">
                   <ImagePlus className="h-4 w-4 text-[#E5B85B]" />
-                  Upload Room Photos ({photos.length}/6)
+                  {photoBusy
+                    ? "Uploading..."
+                    : `Upload Room Photos (${totalPhotoCount}/6)`}
                   <input
                     type="file"
                     accept="image/*"
                     multiple
+                    disabled={photoBusy || totalPhotoCount >= 6}
                     onChange={handlePhotoUpload}
                     className="hidden"
                   />
@@ -587,7 +705,7 @@ export default function HostAdminPage() {
 
                 <button
                   type="button"
-                  disabled={photos.length === 0 || aiBusy}
+                  disabled={totalPhotoCount === 0 || aiBusy || photoBusy}
                   onClick={handleGenerateDrafts}
                   className="btn-gold h-10 rounded-xl px-4 text-xs font-bold"
                 >
@@ -603,9 +721,36 @@ export default function HostAdminPage() {
                 className="mb-3 h-10 w-full rounded-xl border border-white/10 bg-[#0C0E13] px-3 text-xs text-[#F5F7FA] placeholder:text-[#667085]"
               />
 
-              {photos.length > 0 && (
+              {overview?.mode === "supabase" && storedPhotoUrls.length > 0 && (
                 <div className="flex flex-wrap gap-2">
-                  {photos.map((p, idx) => (
+                  {storedPhotoUrls.map((url, idx) => (
+                    <div
+                      key={url}
+                      className="relative h-16 w-24 overflow-hidden rounded-xl border border-white/15"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={url}
+                        alt={`${activeRoom.name} photo ${idx + 1}`}
+                        className="h-full w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        disabled={photoBusy}
+                        onClick={() => void handleDeleteStoredPhoto(url)}
+                        aria-label="Delete stored photo"
+                        className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/75 text-white hover:bg-red-600"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {overview?.mode !== "supabase" && localPhotos.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {localPhotos.map((p, idx) => (
                     <div
                       key={`${p.name}-${idx}`}
                       className="relative h-16 w-24 overflow-hidden rounded-xl border border-white/15"
@@ -619,7 +764,12 @@ export default function HostAdminPage() {
                       <button
                         type="button"
                         onClick={() =>
-                          setPhotos((prev) => prev.filter((_, i) => i !== idx))
+                          setLocalPhotosByRoom((prev) => ({
+                            ...prev,
+                            [activeRoom.slug]: (prev[activeRoom.slug] ?? []).filter(
+                              (_, i) => i !== idx,
+                            ),
+                          }))
                         }
                         aria-label="Remove photo"
                         className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/75 text-white"
