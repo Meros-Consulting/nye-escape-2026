@@ -6,7 +6,13 @@ export type SoundEffect =
   | "roomEscaped"
   | "gameComplete"
   | "cutsceneBeat"
-  | "rewardUnlock";
+  | "rewardUnlock"
+  | "arScanSweep"
+  | "arLockHot"
+  | "arLockCold"
+  | "arMaterialize"
+  | "arChopper"
+  | "arZombieThud";
 
 const MUTE_STORAGE_KEY = "nye_escape_muted";
 
@@ -125,6 +131,36 @@ export function playSound(effect: SoundEffect): void {
       playTone(ctx, 659.25, 0, 0.14, "triangle", 0.13);
       playTone(ctx, 880, 0.09, 0.18, "triangle", 0.13);
       playTone(ctx, 1174.66, 0.18, 0.34, "sine", 0.14);
+      break;
+    case "arScanSweep":
+      playTone(ctx, 320, 0, 0.14, "sine", 0.07);
+      playTone(ctx, 480, 0.08, 0.14, "sine", 0.07);
+      playTone(ctx, 640, 0.16, 0.18, "sine", 0.08);
+      break;
+    case "arLockHot":
+      playTone(ctx, 740, 0, 0.1, "triangle", 0.12);
+      playTone(ctx, 987.77, 0.08, 0.14, "triangle", 0.13);
+      playTone(ctx, 1318.5, 0.16, 0.28, "sine", 0.14);
+      break;
+    case "arLockCold":
+      playTone(ctx, 293.66, 0, 0.14, "sine", 0.09);
+      playTone(ctx, 246.94, 0.1, 0.18, "sine", 0.08);
+      break;
+    case "arMaterialize":
+      playTone(ctx, 440, 0, 0.15, "sine", 0.09);
+      playTone(ctx, 554.37, 0.07, 0.18, "triangle", 0.11);
+      playTone(ctx, 880, 0.15, 0.36, "sine", 0.13);
+      break;
+    case "arChopper":
+      // Rhythmic low rotor thump pulse (5 beats)
+      for (let i = 0; i < 5; i++) {
+        playTone(ctx, 68, i * 0.13, 0.09, "sawtooth", 0.09);
+      }
+      break;
+    case "arZombieThud":
+      // Heavy glass thud + eerie minor resonance
+      playTone(ctx, 78, 0, 0.18, "triangle", 0.16);
+      playTone(ctx, 233.08, 0.06, 0.36, "sine", 0.07);
       break;
   }
 }

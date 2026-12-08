@@ -2,1280 +2,506 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import QRCode from "qrcode";
+import { useRouter } from "next/navigation";
 import {
-  AlertTriangle,
-  BellRing,
+  Archive,
   Check,
-  CheckCircle2,
-  Clock,
+  Copy,
   ExternalLink,
-  ImagePlus,
-  Lock,
   LogOut,
+  Plus,
   Printer,
-  Send,
+  ShieldCheck,
   Sparkles,
   Trash2,
-  Unlock,
+  UserPlus,
+  Users,
 } from "lucide-react";
-import { STORY_ARC_LIST } from "@/data/stories";
-import { resizeRoomPhoto, type ResizedPhoto } from "@/lib/image-resize";
-import { buildRoomEnterUrl } from "@/lib/qr";
+import { buildGameLobbyUrl } from "@/lib/qr";
 import { getStoryArc } from "@/lib/story-engine";
-import type { GameStatus, SeedRoom, SeedTask, StoryArcId } from "@/types/game";
+import type { GameStatus, StoryArcId } from "@/types/game";
 
-interface AdminOverview {
-  mode: "supabase" | "solo-demo";
-  health: {
-    supabaseConfigured: boolean;
-    geminiConfigured: boolean;
-    geminiModel: string;
-  };
-  game: {
-    slug: string;
-    title: string;
-    status: GameStatus;
-    defaultStoryId?: StoryArcId;
-    broadcast: string | null;
-    endAt: string | null;
-  };
-  rooms: SeedRoom[];
-  teams: Array<{
-    id: string;
-    code: string;
-    name: string;
-    story_id?: string | null;
-    current_room_slug: string | null;
-    current_room_unlocked: boolean;
-    visited_rooms: string[];
-  }>;
-  helpRequests: Array<{
-    id: string;
-    team_id: string;
-    room_slug: string | null;
-    created_at: string;
-  }>;
+interface EscapeSummary {
+  id: string;
+  slug: string;
+  joinCode: string;
+  title: string;
+  status: GameStatus;
+  defaultStoryId: StoryArcId;
+  roomCount: number;
+  publishedTaskCount: number;
+  teamCount: number;
+  createdAt: string;
+  archivedAt: string | null;
 }
 
-type AdminTab = "rooms" | "live" | "check";
+interface HostInfo {
+  mode: "supabase" | "solo-demo";
+  email: string | null;
+  role: "host" | "super_admin";
+}
 
-const CHECKLIST_STORAGE_KEY = "nye_escape_pregame_checks_v1";
+interface HostInviteRow {
+  email: string;
+  role: "host" | "super_admin";
+  note: string | null;
+  created_at: string;
+}
 
-export default function HostAdminPage() {
-  const [authed, setAuthed] = useState<boolean | null>(null);
-  const [pin, setPin] = useState("");
-  const [pinError, setPinError] = useState<string | null>(null);
-  const [pinBusy, setPinBusy] = useState(false);
+export default function MyEscapesDashboardPage() {
+  const router = useRouter();
+  const [loading, setLoading] = useState(true);
+  const [host, setHost] = useState<HostInfo | null>(null);
+  const [games, setGames] = useState<EscapeSummary[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
 
-  const [tab, setTab] = useState<AdminTab>("rooms");
-  const [overview, setOverview] = useState<AdminOverview | null>(null);
-  const [selectedSlug, setSelectedSlug] = useState("the-kitchen");
-  const [roomsDraft, setRoomsDraft] = useState<SeedRoom[]>([]);
-  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  // Super-admin invite panel
+  const [invites, setInvites] = useState<HostInviteRow[]>([]);
+  const [envEmails, setEnvEmails] = useState<string[]>([]);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteNote, setInviteNote] = useState("");
+  const [inviteBusy, setInviteBusy] = useState(false);
 
-  // AI Photo Drafting state
-  const [localPhotosByRoom, setLocalPhotosByRoom] = useState<
-    Record<string, ResizedPhoto[]>
-  >({});
-  const [photoBusy, setPhotoBusy] = useState(false);
-  const [hostNotes, setHostNotes] = useState("");
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiError, setAiError] = useState<string | null>(null);
-
-  // Live Control state
-  const [broadcastInput, setBroadcastInput] = useState("");
-  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
-  const [qrSvg, setQrSvg] = useState("");
-
-  const loadOverview = useCallback(async () => {
-    const res = await fetch("/api/admin/overview");
-    if (res.status === 401) {
-      setAuthed(false);
+  const loadGames = useCallback(async () => {
+    const res = await fetch("/api/admin/games");
+    if (res.status === 401 || res.status === 403) {
+      router.replace("/admin/login");
       return;
     }
-    if (!res.ok) return;
-    const data = (await res.json()) as AdminOverview;
-    setOverview(data);
-    setRoomsDraft(data.rooms);
-    setBroadcastInput(data.game.broadcast || "");
-  }, []);
-
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(CHECKLIST_STORAGE_KEY);
-      if (saved) setCheckedItems(JSON.parse(saved));
-    } catch {
-      // ignore
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      setError(data.error || "Could not load your escapes.");
+      setLoading(false);
+      return;
     }
+    const data = (await res.json()) as {
+      host: HostInfo;
+      games: EscapeSummary[];
+    };
+    setHost(data.host);
+    setGames(data.games);
+    setLoading(false);
 
-    void fetch("/api/admin/auth")
-      .then((r) => r.json())
-      .then((d: { authenticated: boolean }) => {
-        setAuthed(Boolean(d.authenticated));
-        if (d.authenticated) void loadOverview();
-      })
-      .catch(() => setAuthed(false));
-  }, [loadOverview]);
-
-  const activeRoom =
-    roomsDraft.find((r) => r.slug === selectedSlug) ?? roomsDraft[0] ?? null;
-
-  useEffect(() => {
-    if (!activeRoom) return;
-    const origin =
-      typeof window !== "undefined"
-        ? window.location.origin
-        : "https://nye-escape.netlify.app";
-    const url = buildRoomEnterUrl(origin, activeRoom.slug, activeRoom.qrToken);
-    void QRCode.toString(url, {
-      type: "svg",
-      margin: 1,
-      color: { dark: "#0C0E13", light: "#FFFFFF" },
-    }).then(setQrSvg);
-  }, [activeRoom]);
-
-  const handlePinSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!pin.trim() || pinBusy) return;
-    setPinBusy(true);
-    setPinError(null);
-    try {
-      const res = await fetch("/api/admin/auth", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pin }),
-      });
-      const data = (await res.json()) as {
-        authenticated?: boolean;
-        error?: string;
-      };
-      if (!res.ok || !data.authenticated) {
-        setPinError(data.error || "Incorrect PIN");
-        setPin("");
-        return;
-      }
-      setAuthed(true);
-      setPin("");
-      await loadOverview();
-    } finally {
-      setPinBusy(false);
-    }
-  };
-
-  const handleLogout = async () => {
-    await fetch("/api/admin/auth", { method: "DELETE" });
-    setAuthed(false);
-    setOverview(null);
-  };
-
-  const storedPhotoUrls = activeRoom?.photoUrls ?? [];
-  const localPhotos = activeRoom ? localPhotosByRoom[activeRoom.slug] ?? [] : [];
-  const totalPhotoCount =
-    overview?.mode === "supabase" ? storedPhotoUrls.length : localPhotos.length;
-
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []).slice(0, 6);
-    e.target.value = "";
-    if (!activeRoom || files.length === 0) return;
-
-    setAiError(null);
-    setPhotoBusy(true);
-    try {
-      const resized = await Promise.all(files.map((f) => resizeRoomPhoto(f)));
-
-      if (overview?.mode === "supabase") {
-        const res = await fetch("/api/admin/photos", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            roomId: activeRoom.id,
-            roomSlug: activeRoom.slug,
-            images: resized.map((p) => ({
-              name: p.name,
-              mimeType: p.mimeType,
-              base64Data: p.base64Data,
-            })),
-          }),
-        });
-        const data = (await res.json()) as {
-          ok?: boolean;
-          photoUrls?: string[];
-          error?: string;
+    if (data.host.role === "super_admin" && data.host.mode === "supabase") {
+      const invRes = await fetch("/api/admin/invites");
+      if (invRes.ok) {
+        const invData = (await invRes.json()) as {
+          envEmails: string[];
+          invites: HostInviteRow[];
         };
-        if (!res.ok || !data.photoUrls) {
-          setAiError(data.error || `Photo upload failed (HTTP ${res.status}).`);
-          return;
-        }
-        setRoomsDraft((prev) =>
-          prev.map((r) =>
-            r.id === activeRoom.id ? { ...r, photoUrls: data.photoUrls } : r,
-          ),
-        );
-        setStatusNotice(
-          `Stored ${resized.length} photo${resized.length === 1 ? "" : "s"} for ${activeRoom.name}.`,
-        );
-      } else {
-        setLocalPhotosByRoom((prev) => ({
-          ...prev,
-          [activeRoom.slug]: [...(prev[activeRoom.slug] ?? []), ...resized].slice(
-            0,
-            6,
-          ),
-        }));
+        setEnvEmails(invData.envEmails);
+        setInvites(invData.invites);
       }
-    } catch {
-      setAiError("Could not process or upload one of the selected photos.");
-    } finally {
-      setPhotoBusy(false);
     }
+  }, [router]);
+
+  useEffect(() => {
+    void loadGames();
+  }, [loadGames]);
+
+  const handleSignOut = async () => {
+    await fetch("/api/admin/auth/signout", { method: "POST" });
+    router.replace("/admin/login");
   };
 
-  const handleDeleteStoredPhoto = async (photoUrl: string) => {
-    if (!activeRoom || photoBusy) return;
-    setAiError(null);
-    setPhotoBusy(true);
+  const handleCopyLink = async (game: EscapeSummary) => {
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "";
+    const url = buildGameLobbyUrl(origin, game.slug);
     try {
-      const res = await fetch("/api/admin/photos", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ roomId: activeRoom.id, photoUrl }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        photoUrls?: string[];
-        error?: string;
-      };
-      if (!res.ok || !data.photoUrls) {
-        setAiError(data.error || "Could not remove photo.");
-        return;
-      }
-      setRoomsDraft((prev) =>
-        prev.map((r) =>
-          r.id === activeRoom.id ? { ...r, photoUrls: data.photoUrls } : r,
-        ),
-      );
-      setStatusNotice(`Removed photo from ${activeRoom.name}.`);
+      await navigator.clipboard.writeText(url);
+      setCopiedId(game.id);
+      window.setTimeout(() => setCopiedId(null), 2000);
     } catch {
-      setAiError("Network error while removing photo.");
-    } finally {
-      setPhotoBusy(false);
+      setNotice(`Guest link: ${url}`);
     }
   };
 
-  const handleGenerateDrafts = async () => {
-    if (!activeRoom || totalPhotoCount === 0 || aiBusy) return;
-    setAiBusy(true);
-    setAiError(null);
-    try {
-      const payload =
-        overview?.mode === "supabase"
-          ? {
-              roomId: activeRoom.id,
-              roomName: activeRoom.name,
-              roomSubtitle: activeRoom.subtitle,
-              hostNotes,
-              autoSave: true,
-              photoUrls: storedPhotoUrls,
-            }
-          : {
-              roomName: activeRoom.name,
-              roomSubtitle: activeRoom.subtitle,
-              hostNotes,
-              images: localPhotos.map((p) => ({
-                mimeType: p.mimeType,
-                base64Data: p.base64Data,
-              })),
-            };
-
-      const res = await fetch("/api/ai/generate-puzzles", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const rawBody = await res.text();
-      let data: {
-        model?: string;
-        savedToDb?: boolean;
-        puzzles?: Array<
-          Omit<SeedTask, "id" | "roomSlug" | "sortOrder" | "status"> & {
-            needsCountVerification?: boolean;
-          }
-        >;
-        error?: string;
-      } = {};
-      try {
-        data = JSON.parse(rawBody);
-      } catch {
-        // Non-JSON response (e.g. Netlify 504 timeout or 413 payload limit)
-        if (res.status === 504) {
-          setAiError(
-            "The AI took too long on those photos (server timeout). Try 2–3 photos at a time or tap Draft again.",
-          );
-          return;
-        }
-        if (res.status === 413) {
-          setAiError("Photos were too large to upload together. Try 2–3 photos at a time.");
-          return;
-        }
-        setAiError(`Server returned ${res.status}. Please try again.`);
-        return;
-      }
-
-      if (!res.ok || !data.puzzles) {
-        setAiError(data.error || `AI drafting failed (HTTP ${res.status}).`);
-        return;
-      }
-
-      if (data.savedToDb) {
-        await loadOverview();
-        setStatusNotice(
-          `Drafted & stored ${data.puzzles.length} challenges in Supabase with ${data.model}. Review, publish, and save when ready.`,
-        );
-      } else {
-        const drafted: SeedTask[] = data.puzzles.map((p, idx) => ({
-          id: `draft-${activeRoom.slug}-${Date.now()}-${idx}`,
-          roomSlug: activeRoom.slug,
-          sortOrder: idx + 1,
-          status: "draft",
-          title: p.title,
-          prompt: p.prompt,
-          inputType: p.inputType,
-          placeholder: p.placeholder || "",
-          formatHint: p.formatHint || "",
-          acceptedAnswers: p.acceptedAnswers,
-          answerParts: p.answerParts,
-          hints: p.hints,
-          physicalDependencies: p.needsCountVerification
-            ? ["⚠ Verify exact count in room", ...p.physicalDependencies]
-            : p.physicalDependencies,
-        }));
-
-        setRoomsDraft((prev) =>
-          prev.map((r) =>
-            r.slug === activeRoom.slug ? { ...r, tasks: drafted } : r,
-          ),
-        );
-        setStatusNotice(
-          `Drafted ${drafted.length} puzzles with ${data.model}. Verify in room and click Save Room Tasks.`,
-        );
-      }
-    } catch (err) {
-      setAiError(
-        err instanceof Error
-          ? `Request failed: ${err.message}`
-          : "Network error while contacting Gemini.",
-      );
-    } finally {
-      setAiBusy(false);
-    }
-  };
-
-  const toggleTaskPublished = (taskId: string) => {
-    if (!activeRoom) return;
-    const updatedTasks = activeRoom.tasks.map((t) =>
-      t.id === taskId
-        ? {
-            ...t,
-            status: (t.status === "published" ? "draft" : "published") as
-              | "draft"
-              | "published",
-          }
-        : t,
-    );
-    setRoomsDraft((prev) =>
-      prev.map((r) =>
-        r.slug === activeRoom.slug ? { ...r, tasks: updatedTasks } : r,
-      ),
-    );
-    if (overview?.mode === "supabase") {
-      void sendAdminAction(
-        {
-          action: "save_room_tasks",
-          roomId: activeRoom.id,
-          tasks: updatedTasks,
-        },
-        `Updated publish status for ${activeRoom.name}.`,
-      );
-    }
-  };
-
-  const updateTaskAnswers = (taskId: string, csv: string) => {
-    if (!activeRoom) return;
-    const list = csv
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    setRoomsDraft((prev) =>
-      prev.map((r) =>
-        r.slug === activeRoom.slug
-          ? {
-              ...r,
-              tasks: r.tasks.map((t) =>
-                t.id === taskId ? { ...t, acceptedAnswers: list } : t,
-              ),
-            }
-          : r,
-      ),
-    );
-  };
-
-  const sendAdminAction = async (
-    payload: Record<string, unknown>,
-    successMsg: string,
-  ) => {
-    setStatusNotice(null);
-    setAiError(null);
+  const handleClone = async (game: EscapeSummary) => {
+    setNotice(null);
     const res = await fetch("/api/admin/action", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        action: "clone_game",
+        gameId: game.id,
+        title: `${game.title} (Copy)`,
+      }),
     });
     if (res.ok) {
-      setStatusNotice(successMsg);
-      await loadOverview();
-    } else {
-      const errData = (await res.json().catch(() => ({}))) as { error?: string };
-      setAiError(errData.error || `Action failed (HTTP ${res.status}).`);
+      setNotice(`Cloned "${game.title}" into a new escape.`);
+      await loadGames();
     }
   };
 
-  const togglePreGameCheck = (key: string) => {
-    setCheckedItems((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      try {
-        window.localStorage.setItem(CHECKLIST_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
+  const handleToggleArchive = async (game: EscapeSummary) => {
+    const res = await fetch("/api/admin/action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "archive_game",
+        gameId: game.id,
+        archived: !game.archivedAt,
+      }),
     });
+    if (res.ok) {
+      setNotice(
+        game.archivedAt
+          ? `Restored "${game.title}".`
+          : `Archived "${game.title}".`,
+      );
+      await loadGames();
+    }
   };
 
-  if (authed === null) {
+  const handleAddInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteEmail.trim() || inviteBusy) return;
+    setInviteBusy(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/admin/invites", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: inviteEmail.trim(),
+          note: inviteNote.trim() || undefined,
+        }),
+      });
+      if (res.ok) {
+        setNotice(`Invited ${inviteEmail.trim()} as a host.`);
+        setInviteEmail("");
+        setInviteNote("");
+        await loadGames();
+      }
+    } finally {
+      setInviteBusy(false);
+    }
+  };
+
+  const handleRemoveInvite = async (email: string) => {
+    const res = await fetch("/api/admin/invites", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    if (res.ok) {
+      setNotice(`Removed ${email} from host invites.`);
+      await loadGames();
+    }
+  };
+
+  const visibleGames = games.filter((g) =>
+    showArchived ? Boolean(g.archivedAt) : !g.archivedAt,
+  );
+  const archivedCount = games.filter((g) => Boolean(g.archivedAt)).length;
+
+  if (loading) {
     return (
       <main className="flex min-h-dvh items-center justify-center text-sm text-[#98A2B3]">
-        Checking host session...
-      </main>
-    );
-  }
-
-  // PIN Gate (never displays the PIN)
-  if (!authed) {
-    return (
-      <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-5">
-        <section className="rounded-[24px] border border-white/10 bg-[#141821] p-7 shadow-2xl">
-          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#E5B85B]/40 bg-[#E5B85B]/15 text-[#E5B85B]">
-            <Lock className="h-5 w-5" />
-          </div>
-          <h1 className="mb-1 text-2xl font-bold tracking-tight">Host Admin</h1>
-          <p className="mb-6 text-sm text-[#98A2B3]">
-            Enter the host PIN to manage rooms, AI puzzle drafts, and live game
-            controls.
-          </p>
-
-          <form onSubmit={handlePinSubmit} className="flex flex-col gap-3.5">
-            <input
-              type="password"
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={8}
-              value={pin}
-              onChange={(e) => setPin(e.target.value)}
-              placeholder="Enter PIN"
-              className="font-mono-tabular h-14 w-full rounded-2xl border border-white/12 bg-[#1B202C] px-4 text-center text-xl tracking-[0.35em] text-[#F5F7FA] placeholder:font-sans placeholder:text-sm placeholder:tracking-normal placeholder:text-[#667085] focus:border-[#E5B85B] focus:outline-none"
-            />
-            {pinError && (
-              <p role="alert" className="text-center text-xs text-[#FCA5A5]">
-                {pinError}
-              </p>
-            )}
-            <button
-              type="submit"
-              disabled={!pin.trim() || pinBusy}
-              className="btn-gold min-h-[52px] w-full rounded-2xl text-sm font-bold"
-            >
-              {pinBusy ? "Verifying..." : "Unlock Host Console"}
-            </button>
-          </form>
-        </section>
+        Loading your escapes...
       </main>
     );
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[#0C0E13] text-[#F5F7FA]">
-      {/* Top Admin Header */}
-      <header className="sticky top-0 z-20 border-b border-white/10 bg-[#141821]/90 px-6 py-3.5 backdrop-blur">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4">
+    <div className="min-h-dvh bg-[#0C0E13] text-[#F5F7FA]">
+      <header className="sticky top-0 z-20 border-b border-white/10 bg-[#141821]/95 px-6 py-4 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E5B85B]/40 bg-[#E5B85B]/15 text-[#E5B85B]">
-              <Sparkles className="h-4 w-4" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#E5B85B]/40 bg-[#E5B85B]/15 text-[#E5B85B]">
+              <Sparkles className="h-5 w-5" />
             </div>
-            <span className="text-base font-bold tracking-tight">
-              NYE Escape
-            </span>
-            <span className="rounded-full border border-white/10 bg-[#1B202C] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-[#98A2B3]">
-              Host Admin
-            </span>
+            <div>
+              <h1 className="text-base font-bold tracking-tight">
+                Host Console · My Escapes
+              </h1>
+              <p className="text-xs text-[#98A2B3]">
+                {host?.email || "Solo Demo Mode"}
+                {host?.role === "super_admin" ? " · Super Admin" : ""}
+              </p>
+            </div>
           </div>
 
-          <nav className="flex items-center gap-1 rounded-xl border border-white/10 bg-[#0C0E13] p-1">
-            {(
-              [
-                ["rooms", "Rooms & AI Puzzles"],
-                ["live", "Live Control"],
-                ["check", "Pre-Game Check"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTab(id)}
-                className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-                  tab === id
-                    ? "bg-[#1B202C] text-white"
-                    : "text-[#98A2B3] hover:text-white"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-            <Link
-              href="/admin/posters"
-              className="rounded-lg px-3.5 py-2 text-xs font-semibold text-[#98A2B3] hover:text-white"
-            >
-              Print
-            </Link>
-          </nav>
-
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#34D399]/15 px-3 py-1.5 text-xs font-semibold text-[#34D399]">
-              <Unlock className="h-3.5 w-3.5" />
-              Host session
-            </span>
             <Link
-              href="/leaderboard"
-              target="_blank"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-[#1B202C] px-3 text-xs font-semibold text-[#F5F7FA] hover:border-white/20"
+              href="/admin/new"
+              className="btn-gold inline-flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-bold"
             >
-              Open TV Cast
-              <ExternalLink className="h-3.5 w-3.5" />
+              <Plus className="h-4 w-4" />
+              New Escape
             </Link>
             <button
               type="button"
-              onClick={handleLogout}
-              aria-label="Sign out"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#1B202C] text-[#98A2B3] hover:text-white"
+              onClick={() => void handleSignOut()}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/10 bg-[#1B202C] px-3 text-xs font-semibold text-[#98A2B3] hover:text-white"
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="h-3.5 w-3.5" />
+              Sign Out
             </button>
           </div>
         </div>
       </header>
 
-      {statusNotice && (
-        <div className="border-b border-[#34D399]/25 bg-[#34D399]/10 px-6 py-2.5 text-center text-xs font-medium text-[#A7F3D0]">
-          {statusNotice}
-        </div>
-      )}
+      <main className="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-8">
+        {notice && (
+          <div className="rounded-2xl border border-[#34D399]/30 bg-[#34D399]/10 px-4 py-3 text-xs font-medium text-[#A7F3D0]">
+            {notice}
+          </div>
+        )}
+        {error && (
+          <div className="rounded-2xl border border-[#F87171]/30 bg-[#F87171]/10 px-4 py-3 text-xs text-[#FCA5A5]">
+            {error}
+          </div>
+        )}
 
-      {/* TAB 1: Rooms & AI Puzzles */}
-      {tab === "rooms" && activeRoom && (
-        <div className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 lg:grid-cols-[260px_1fr_360px]">
-          {/* Left Sidebar: 4 Rooms */}
-          <aside className="border-b border-white/10 bg-[#10131A]/60 p-5 lg:border-b-0 lg:border-r">
-            <div className="mb-3 px-2 text-[11px] font-bold uppercase tracking-widest text-[#667085]">
-              House Rooms ({roomsDraft.length})
+        <section>
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-[#98A2B3]">
+              {showArchived ? `Archived Escapes (${archivedCount})` : `Active Escapes (${visibleGames.length})`}
+            </h2>
+            {archivedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowArchived((v) => !v)}
+                className="text-xs font-semibold text-[#E5B85B] hover:underline"
+              >
+                {showArchived ? "Show Active" : `Show Archived (${archivedCount})`}
+              </button>
+            )}
+          </div>
+
+          {visibleGames.length === 0 ? (
+            <div className="rounded-[24px] border border-dashed border-white/15 bg-[#141821]/60 p-10 text-center">
+              <Sparkles className="mx-auto mb-3 h-8 w-8 text-[#E5B85B]" />
+              <h3 className="mb-1 text-lg font-bold">
+                {showArchived ? "No archived escapes" : "Create your first escape"}
+              </h3>
+              <p className="mx-auto mb-6 max-w-md text-sm text-[#98A2B3]">
+                Pick a room layout, upload room photos for AI puzzle drafts, and
+                print doorway QR posters. Guests join with zero login.
+              </p>
+              {!showArchived && (
+                <Link
+                  href="/admin/new"
+                  className="btn-gold inline-flex h-12 items-center gap-2 rounded-2xl px-6 text-sm font-bold"
+                >
+                  <Plus className="h-4 w-4" />
+                  Set Up a New Escape
+                </Link>
+              )}
             </div>
-            <div className="flex flex-col gap-2">
-              {roomsDraft.map((room) => {
-                const isSelected = room.slug === activeRoom.slug;
-                const publishedCount = room.tasks.filter(
-                  (t) => t.status === "published",
-                ).length;
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {visibleGames.map((game) => {
+                const story = getStoryArc(game.defaultStoryId);
                 return (
-                  <button
-                    key={room.slug}
-                    type="button"
-                    onClick={() => {
-                      setSelectedSlug(room.slug);
-                      setAiError(null);
-                    }}
-                    className={`flex items-center justify-between rounded-2xl border px-3.5 py-3 text-left transition ${
-                      isSelected
-                        ? "border-[#E5B85B]/40 bg-[#141821]"
-                        : "border-transparent hover:bg-white/[0.03]"
-                    }`}
+                  <article
+                    key={game.id}
+                    className="flex flex-col justify-between gap-4 rounded-[24px] border border-white/10 bg-[#141821] p-5 shadow-xl"
                   >
                     <div>
-                      <div className="text-sm font-semibold text-[#F5F7FA]">
-                        {room.name}
+                      <div className="mb-2 flex items-start justify-between gap-3">
+                        <div>
+                          <h3 className="text-lg font-bold tracking-tight text-[#F5F7FA]">
+                            {game.title}
+                          </h3>
+                          <p className="text-xs text-[#98A2B3]">
+                            /g/{game.slug} · Story: {story.shortTitle}
+                          </p>
+                        </div>
+                        <span className="rounded-full border border-[#E5B85B]/30 bg-[#E5B85B]/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#E5B85B]">
+                          {game.status}
+                        </span>
                       </div>
-                      <div className="text-xs text-[#98A2B3]">
-                        {room.subtitle ? `${room.subtitle} · ` : ""}PIN{" "}
-                        {room.entryCode}
+
+                      <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl border border-white/8 bg-[#0C0E13] p-3 text-center">
+                        <div>
+                          <div className="font-mono-tabular text-base font-bold text-[#F5F7FA]">
+                            {game.joinCode || "—"}
+                          </div>
+                          <div className="text-[10px] uppercase tracking-wider text-[#667085]">
+                            Game Code
+                          </div>
+                        </div>
+                        <div>
+                          <div className="font-mono-tabular text-base font-bold text-[#F5F7FA]">
+                            {game.roomCount}
+                          </div>
+                          <div className="text-[10px] uppercase tracking-wider text-[#667085]">
+                            Rooms ({game.publishedTaskCount} live)
+                          </div>
+                        </div>
+                        <div>
+                          <div className="font-mono-tabular text-base font-bold text-[#F5F7FA]">
+                            {game.teamCount}
+                          </div>
+                          <div className="text-[10px] uppercase tracking-wider text-[#667085]">
+                            Teams
+                          </div>
+                        </div>
                       </div>
                     </div>
-                    <span
-                      className={`font-mono-tabular rounded-full px-2 py-0.5 text-[11px] ${
-                        publishedCount > 0
-                          ? "bg-[#34D399]/15 text-[#34D399]"
-                          : "bg-white/5 text-[#98A2B3]"
-                      }`}
-                    >
-                      {publishedCount > 0 ? `${publishedCount} live` : "Draft"}
-                    </span>
-                  </button>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <Link
+                        href={`/admin/${game.id}`}
+                        className="btn-gold inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-bold"
+                      >
+                        Open Console
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyLink(game)}
+                        className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/10 bg-[#1B202C] px-3 text-xs font-semibold text-[#F5F7FA] hover:border-white/25"
+                      >
+                        {copiedId === game.id ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-[#34D399]" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            Guest Link
+                          </>
+                        )}
+                      </button>
+                      <Link
+                        href={`/admin/${game.id}/posters`}
+                        className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/10 bg-[#1B202C] px-3 text-xs font-semibold text-[#98A2B3] hover:text-white"
+                        title="Print Pack"
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                      </Link>
+                      <Link
+                        href={`/g/${game.slug}/leaderboard`}
+                        target="_blank"
+                        className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/10 bg-[#1B202C] px-3 text-xs font-semibold text-[#98A2B3] hover:text-white"
+                        title="TV Leaderboard"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => void handleClone(game)}
+                        className="inline-flex h-10 items-center gap-1 rounded-xl border border-white/10 bg-[#1B202C] px-3 text-xs font-semibold text-[#98A2B3] hover:text-white"
+                        title="Clone Escape"
+                      >
+                        Clone
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleArchive(game)}
+                        className="inline-flex h-10 items-center justify-center rounded-xl border border-white/10 bg-[#1B202C] px-3 text-xs text-[#98A2B3] hover:text-[#FCA5A5]"
+                        title={game.archivedAt ? "Restore" : "Archive"}
+                      >
+                        <Archive className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </article>
                 );
               })}
             </div>
+          )}
+        </section>
 
-            <div className="mt-6 rounded-2xl border border-white/8 bg-[#141821] p-4">
-              <div className="mb-1 text-xs font-semibold text-[#E5B85B]">
-                Dynamic Routing Active
+        {/* Super-Admin Invite Manager */}
+        {host?.role === "super_admin" && host.mode === "supabase" && (
+          <section className="rounded-[24px] border border-white/10 bg-[#141821] p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-[#E5B85B]" />
+                <div>
+                  <h2 className="text-base font-bold">Invited Hosts</h2>
+                  <p className="text-xs text-[#98A2B3]">
+                    Only invited emails can sign in with Magic Link or Google to
+                    create and run escapes.
+                  </p>
+                </div>
               </div>
-              <p className="text-xs leading-relaxed text-[#98A2B3]">
-                3 teams across 4 rooms guarantees one open room at all times —
-                no waiting or room sharing.
-              </p>
-            </div>
-          </aside>
-
-          {/* Center: Gemini Photo Puzzle Drafter + Tasks */}
-          <main className="flex flex-col gap-6 p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight">
-                  {activeRoom.name}
-                </h1>
-                <p className="text-xs text-[#98A2B3]">
-                  Slug: <code className="font-mono-tabular">{activeRoom.slug}</code>{" "}
-                  · Reward: Animated Celebration Card
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  sendAdminAction(
-                    {
-                      action: "save_room_tasks",
-                      roomId: activeRoom.id,
-                      tasks: activeRoom.tasks,
-                    },
-                    `Saved ${activeRoom.tasks.length} tasks for ${activeRoom.name}.`,
-                  )
-                }
-                className="btn-gold h-10 rounded-xl px-4 text-xs font-bold"
-              >
-                Save Room Tasks
-              </button>
+              <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-[#0C0E13] px-3 py-1 text-xs text-[#98A2B3]">
+                <Users className="h-3.5 w-3.5" />
+                {envEmails.length + invites.length} allowed
+              </span>
             </div>
 
-            {/* Multimodal Photo Puzzle Drafter */}
-            <section className="rounded-2xl border border-white/10 bg-[#141821] p-5">
-              <div className="mb-1 inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#E5B85B]">
-                <Sparkles className="h-3.5 w-3.5" />
-                {overview?.health.geminiModel || "gemini-4-hydrogen"} · Multimodal
-                Puzzle Drafter
-              </div>
-              <h2 className="mb-1 text-base font-bold">
-                Draft Zero-Prop Puzzles from Room Photos
-              </h2>
-              <p className="mb-4 text-xs leading-relaxed text-[#98A2B3]">
-                Attach 1–6 photos (auto-resized to ≤1600px). Drafts land as
-                unpublished so you can verify counts and clues in the room first.
-              </p>
-
-              <div className="mb-3 flex flex-wrap items-center gap-2.5">
-                <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-[#1B202C] px-3.5 text-xs font-semibold hover:border-white/30">
-                  <ImagePlus className="h-4 w-4 text-[#E5B85B]" />
-                  {photoBusy
-                    ? "Uploading..."
-                    : `Upload Room Photos (${totalPhotoCount}/6)`}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    disabled={photoBusy || totalPhotoCount >= 6}
-                    onChange={handlePhotoUpload}
-                    className="hidden"
-                  />
-                </label>
-
-                <button
-                  type="button"
-                  disabled={totalPhotoCount === 0 || aiBusy || photoBusy}
-                  onClick={handleGenerateDrafts}
-                  className="btn-gold h-10 rounded-xl px-4 text-xs font-bold"
-                >
-                  {aiBusy ? "Analyzing Photos..." : "Draft 3–5 Puzzles"}
-                </button>
-              </div>
-
+            <form
+              onSubmit={handleAddInvite}
+              className="mb-5 flex flex-wrap gap-2"
+            >
+              <input
+                type="email"
+                required
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                placeholder="friend@example.com"
+                className="h-11 min-w-[220px] flex-1 rounded-xl border border-white/12 bg-[#1B202C] px-3.5 text-sm text-[#F5F7FA] placeholder:text-[#667085] focus:border-[#E5B85B] focus:outline-none"
+              />
               <input
                 type="text"
-                value={hostNotes}
-                onChange={(e) => setHostNotes(e.target.value)}
-                placeholder="Optional host notes (e.g. ignore the dining table — focus on fireplace & bookshelf)"
-                className="mb-3 h-10 w-full rounded-xl border border-white/10 bg-[#0C0E13] px-3 text-xs text-[#F5F7FA] placeholder:text-[#667085]"
+                value={inviteNote}
+                onChange={(e) => setInviteNote(e.target.value)}
+                placeholder="Note (e.g. Sarah's 30th)"
+                className="h-11 min-w-[180px] flex-1 rounded-xl border border-white/12 bg-[#1B202C] px-3.5 text-sm text-[#F5F7FA] placeholder:text-[#667085] focus:border-[#E5B85B] focus:outline-none"
               />
+              <button
+                type="submit"
+                disabled={inviteBusy || !inviteEmail.trim()}
+                className="btn-gold inline-flex h-11 items-center gap-1.5 rounded-xl px-4 text-xs font-bold"
+              >
+                <UserPlus className="h-4 w-4" />
+                {inviteBusy ? "Inviting..." : "Invite Host"}
+              </button>
+            </form>
 
-              {overview?.mode === "supabase" && storedPhotoUrls.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {storedPhotoUrls.map((url, idx) => (
-                    <div
-                      key={url}
-                      className="relative h-16 w-24 overflow-hidden rounded-xl border border-white/15"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={url}
-                        alt={`${activeRoom.name} photo ${idx + 1}`}
-                        className="h-full w-full object-cover"
-                      />
-                      <button
-                        type="button"
-                        disabled={photoBusy}
-                        onClick={() => void handleDeleteStoredPhoto(url)}
-                        aria-label="Delete stored photo"
-                        className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/75 text-white hover:bg-red-600"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {overview?.mode !== "supabase" && localPhotos.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {localPhotos.map((p, idx) => (
-                    <div
-                      key={`${p.name}-${idx}`}
-                      className="relative h-16 w-24 overflow-hidden rounded-xl border border-white/15"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={p.previewUrl}
-                        alt={p.name}
-                        className="h-full w-full object-cover"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setLocalPhotosByRoom((prev) => ({
-                            ...prev,
-                            [activeRoom.slug]: (prev[activeRoom.slug] ?? []).filter(
-                              (_, i) => i !== idx,
-                            ),
-                          }))
-                        }
-                        aria-label="Remove photo"
-                        className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/75 text-white"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {aiError && (
-                <p className="mt-3 text-xs text-[#FCA5A5]">{aiError}</p>
-              )}
-            </section>
-
-            {/* Room Tasks List */}
-            <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-widest text-[#667085]">
-                  Room Tasks ({activeRoom.tasks.length})
-                </span>
-                <span className="text-xs text-[#98A2B3]">
-                  Edit accepted answers (comma-separated) live
-                </span>
-              </div>
-
-              {activeRoom.tasks.map((task, idx) => (
+            <div className="flex flex-col gap-2">
+              {envEmails.map((em) => (
                 <div
-                  key={task.id}
-                  className="rounded-2xl border border-white/10 bg-[#141821] p-4"
+                  key={em}
+                  className="flex items-center justify-between rounded-xl border border-white/8 bg-[#0C0E13] px-3.5 py-2.5 text-xs"
                 >
-                  <div className="mb-2 flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
-                      <span className="font-mono-tabular flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-[#1B202C] text-xs font-bold text-[#E5B85B]">
-                        0{idx + 1}
-                      </span>
-                      <h3 className="text-sm font-bold">{task.title}</h3>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => toggleTaskPublished(task.id)}
-                      className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
-                        task.status === "published"
-                          ? "bg-[#34D399]/15 text-[#34D399]"
-                          : "bg-[#E5B85B]/15 text-[#E5B85B]"
-                      }`}
-                    >
-                      {task.status === "published"
-                        ? "Published ✓"
-                        : "Draft · Tap to Publish"}
-                    </button>
+                  <div>
+                    <span className="font-semibold text-[#F5F7FA]">{em}</span>
+                    <span className="ml-2 rounded-full bg-[#E5B85B]/15 px-2 py-0.5 text-[10px] font-bold uppercase text-[#E5B85B]">
+                      Env Super Admin
+                    </span>
                   </div>
-
-                  <p className="mb-3 text-xs leading-relaxed text-[#98A2B3]">
-                    {task.prompt}
-                  </p>
-
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-[#667085]">
-                      Accepted Answers (auto-normalized)
-                    </label>
-                    <input
-                      type="text"
-                      value={task.acceptedAnswers.join(", ")}
-                      onChange={(e) => updateTaskAnswers(task.id, e.target.value)}
-                      className="font-mono-tabular h-9 w-full rounded-xl border border-white/10 bg-[#0C0E13] px-3 text-xs text-[#34D399]"
-                    />
+                </div>
+              ))}
+              {invites.map((inv) => (
+                <div
+                  key={inv.email}
+                  className="flex items-center justify-between rounded-xl border border-white/8 bg-[#0C0E13] px-3.5 py-2.5 text-xs"
+                >
+                  <div>
+                    <span className="font-semibold text-[#F5F7FA]">
+                      {inv.email}
+                    </span>
+                    <span className="ml-2 rounded-full bg-white/8 px-2 py-0.5 text-[10px] uppercase text-[#98A2B3]">
+                      {inv.role}
+                    </span>
+                    {inv.note && (
+                      <span className="ml-2 text-[#667085]">· {inv.note}</span>
+                    )}
                   </div>
-
-                  {task.physicalDependencies.length > 0 && (
-                    <div className="mt-2.5 flex flex-wrap gap-1.5">
-                      {task.physicalDependencies.map((dep) => (
-                        <span
-                          key={dep}
-                          className="inline-flex items-center gap-1 rounded-md bg-[#E5B85B]/10 px-2 py-0.5 text-[11px] text-[#E5B85B]"
-                        >
-                          <AlertTriangle className="h-3 w-3" />
-                          {dep}
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleRemoveInvite(inv.email)}
+                    className="rounded-lg p-1.5 text-[#98A2B3] hover:bg-white/5 hover:text-[#FCA5A5]"
+                    aria-label={`Remove ${inv.email}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               ))}
             </div>
-          </main>
-
-          {/* Right Panel: Printable A4 Doorway Poster Preview */}
-          <aside className="flex flex-col items-center border-t border-white/10 bg-[#10131A]/60 p-6 lg:border-l lg:border-t-0">
-            <div className="mb-4 flex w-full items-center justify-between text-[11px] font-bold uppercase tracking-widest text-[#667085]">
-              <span>Printable A4 Doorway Poster</span>
-              <span className="font-mono-tabular">210 × 297mm</span>
-            </div>
-
-            <div className="flex w-full max-w-[300px] flex-col items-center rounded-2xl bg-white px-6 py-7 text-center text-[#0C0E13] shadow-2xl">
-              <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
-                NYE Escape 2026 · Room 0{activeRoom.sortOrder}
-              </div>
-              <div className="mt-1 text-2xl font-extrabold tracking-tight">
-                {activeRoom.name.toUpperCase()}
-              </div>
-              <div className="mb-4 text-[11px] text-slate-500">
-                Doorway Entry Gate · Anti-Skip Verified
-              </div>
-              <div className="mb-4 rounded-2xl border-2 border-[#0C0E13] p-3">
-                {qrSvg ? (
-                  <div
-                    className="h-40 w-40 [&>svg]:h-full [&>svg]:w-full"
-                    dangerouslySetInnerHTML={{ __html: qrSvg }}
-                  />
-                ) : (
-                  <div className="h-40 w-40" />
-                )}
-              </div>
-              <div className="mb-3 text-xs font-semibold text-slate-700">
-                Scan with NYE Escape or Phone Camera
-              </div>
-              <div className="w-full border-t border-dashed border-slate-300 pt-3">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
-                  Backup Entry Code
-                </div>
-                <div className="font-mono-tabular pl-1 text-2xl font-extrabold tracking-[0.22em]">
-                  {activeRoom.entryCode}
-                </div>
-              </div>
-            </div>
-
-            <Link
-              href="/admin/posters"
-              className="btn-gold mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-xl text-xs font-bold"
-            >
-              <Printer className="h-4 w-4" />
-              Print All 4 A4 Posters &amp; Backup Pack
-            </Link>
-          </aside>
-        </div>
-      )}
-
-      {/* TAB 2: Live Control */}
-      {tab === "live" && (
-        <main className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-6 p-6 md:grid-cols-2">
-          <section className="rounded-2xl border border-white/10 bg-[#141821] p-5">
-            <h2 className="mb-1 text-base font-bold">Game Window &amp; Status</h2>
-            <p className="mb-4 text-xs text-[#98A2B3]">
-              Current status:{" "}
-              <strong className="uppercase text-[#E5B85B]">
-                {overview?.game.status || "live"}
-              </strong>
-            </p>
-            <div className="mb-4 flex flex-wrap gap-2">
-              {(["lobby", "live", "paused", "wrap_up", "ended"] as const).map(
-                (st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() =>
-                      sendAdminAction(
-                        { action: "game_status", status: st },
-                        `Game status changed to ${st}.`,
-                      )
-                    }
-                    className={`rounded-xl border px-3.5 py-2 text-xs font-semibold capitalize ${
-                      overview?.game.status === st
-                        ? "border-[#E5B85B] bg-[#E5B85B]/15 text-[#E5B85B]"
-                        : "border-white/10 bg-[#1B202C] text-[#98A2B3]"
-                    }`}
-                  >
-                    {st.replace("_", " ")}
-                  </button>
-                ),
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() =>
-                sendAdminAction(
-                  { action: "extend_time" },
-                  "Extended game window by +10 minutes.",
-                )
-              }
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#E5B85B]/40 bg-[#E5B85B]/10 px-4 text-xs font-semibold text-[#E5B85B]"
-            >
-              <Clock className="h-4 w-4" />
-              Extend Game Window (+10 min)
-            </button>
           </section>
-
-          <section className="rounded-2xl border border-white/10 bg-[#141821] p-5">
-            <h2 className="mb-1 text-base font-bold">Host Broadcast</h2>
-            <p className="mb-4 text-xs text-[#98A2B3]">
-              Displays a calm announcement banner on all phones and the TV.
-            </p>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={broadcastInput}
-                onChange={(e) => setBroadcastInput(e.target.value)}
-                placeholder="e.g. Prosecco topped up at the bar between rooms!"
-                className="h-11 flex-1 rounded-xl border border-white/10 bg-[#0C0E13] px-3 text-xs text-[#F5F7FA]"
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  sendAdminAction(
-                    { action: "broadcast", message: broadcastInput },
-                    broadcastInput.trim()
-                      ? "Broadcast sent to all screens."
-                      : "Broadcast cleared.",
-                  )
-                }
-                className="btn-gold inline-flex h-11 items-center gap-1.5 rounded-xl px-4 text-xs font-bold"
-              >
-                <Send className="h-3.5 w-3.5" />
-                Send
-              </button>
-            </div>
-          </section>
-
-          <section className="rounded-2xl border border-white/10 bg-[#141821] p-5 md:col-span-2">
-            <h2 className="mb-1 text-base font-bold">Default Story Arc</h2>
-            <p className="mb-4 text-xs text-[#98A2B3]">
-              Sets the default narrative for new teams (teams can still choose
-              their own arc in the lobby; physical room clues remain identical).
-            </p>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-              {STORY_ARC_LIST.map((arc) => {
-                const isDefault =
-                  (overview?.game.defaultStoryId || "spy-cipher") === arc.id;
-                return (
-                  <button
-                    key={arc.id}
-                    type="button"
-                    onClick={() =>
-                      sendAdminAction(
-                        { action: "set_default_story", storyId: arc.id },
-                        `Default story arc set to ${arc.title}.`,
-                      )
-                    }
-                    className={`rounded-xl border p-3 text-left transition ${
-                      isDefault
-                        ? "bg-[#1B202C]"
-                        : "border-white/10 bg-[#0C0E13] hover:border-white/20"
-                    }`}
-                    style={
-                      isDefault
-                        ? { borderColor: arc.theme.badgeBorder }
-                        : undefined
-                    }
-                  >
-                    <div
-                      className="mb-1 text-[10px] font-bold uppercase tracking-wider"
-                      style={{ color: arc.theme.accent }}
-                    >
-                      {arc.genreBadge}
-                    </div>
-                    <div className="text-xs font-bold text-[#F5F7FA]">
-                      {arc.title}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          <section className="rounded-2xl border border-white/10 bg-[#141821] p-5">
-            <h2 className="mb-3 text-base font-bold">
-              Active Teams ({overview?.teams.length ?? 0})
-            </h2>
-            {!overview?.teams.length ? (
-              <p className="text-xs text-[#98A2B3]">
-                No teams connected in Supabase yet.
-              </p>
-            ) : (
-              <div className="flex flex-col gap-2.5">
-                {overview.teams.map((t) => {
-                  const teamStory = getStoryArc(t.story_id);
-                  return (
-                    <div
-                      key={t.id}
-                      className="flex items-center justify-between rounded-xl border border-white/8 bg-[#1B202C] p-3"
-                    >
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2 text-sm font-bold">
-                          <span>
-                            {t.name}{" "}
-                            <span className="font-mono-tabular text-xs font-normal text-[#98A2B3]">
-                              ({t.code})
-                            </span>
-                          </span>
-                          <span
-                            className="rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
-                            style={{
-                              backgroundColor: teamStory.theme.badgeBg,
-                              borderColor: teamStory.theme.badgeBorder,
-                              color: teamStory.theme.accent,
-                            }}
-                          >
-                            {teamStory.shortTitle}
-                          </span>
-                        </div>
-                        <div className="text-xs text-[#98A2B3]">
-                          Room: {t.current_room_slug || "Finished"} · Cleared:{" "}
-                          {t.visited_rooms?.length ?? 0}/4
-                        </div>
-                      </div>
-                      {!t.current_room_unlocked && t.current_room_slug && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            sendAdminAction(
-                              { action: "force_unlock_room", teamId: t.id },
-                              `Unlocked ${t.current_room_slug} for ${t.name}.`,
-                            )
-                          }
-                          className="rounded-lg border border-[#E5B85B]/40 bg-[#E5B85B]/15 px-3 py-1.5 text-xs font-semibold text-[#E5B85B]"
-                        >
-                          Force Unlock
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          <section className="rounded-2xl border border-white/10 bg-[#141821] p-5">
-            <h2 className="mb-3 inline-flex items-center gap-2 text-base font-bold">
-              <BellRing className="h-4 w-4 text-[#E5B85B]" />
-              Help Requests ({overview?.helpRequests.length ?? 0})
-            </h2>
-            {!overview?.helpRequests.length ? (
-              <p className="text-xs text-[#98A2B3]">
-                All clear — no teams are currently calling for the host.
-              </p>
-            ) : (
-              <div className="flex flex-col gap-2.5">
-                {overview.helpRequests.map((h) => (
-                  <div
-                    key={h.id}
-                    className="flex items-center justify-between rounded-xl border border-[#E5B85B]/35 bg-[#E5B85B]/10 p-3"
-                  >
-                    <div className="text-xs">
-                      <div className="font-bold text-[#F5E0A8]">
-                        Room: {h.room_slug || "Unknown"}
-                      </div>
-                      <div className="text-[#98A2B3]">Team ID: {h.team_id}</div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        sendAdminAction(
-                          { action: "resolve_help", helpId: h.id },
-                          "Help request resolved.",
-                        )
-                      }
-                      className="rounded-lg bg-[#34D399]/20 px-3 py-1.5 text-xs font-semibold text-[#34D399]"
-                    >
-                      Mark Resolved
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        </main>
-      )}
-
-      {/* TAB 3: Pre-Game Room Check */}
-      {tab === "check" && (
-        <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-6">
-          <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded-2xl border border-white/10 bg-[#141821] p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#98A2B3]">
-                Supabase Sync
-              </div>
-              <div
-                className={`mt-1 text-sm font-bold ${
-                  overview?.health.supabaseConfigured
-                    ? "text-[#34D399]"
-                    : "text-[#E5B85B]"
-                }`}
-              >
-                {overview?.health.supabaseConfigured
-                  ? "Connected ✓"
-                  : "Solo/Demo Mode"}
-              </div>
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-[#141821] p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#98A2B3]">
-                Gemini API Key
-              </div>
-              <div
-                className={`mt-1 text-sm font-bold ${
-                  overview?.health.geminiConfigured
-                    ? "text-[#34D399]"
-                    : "text-[#E5B85B]"
-                }`}
-              >
-                {overview?.health.geminiConfigured
-                  ? "Configured ✓"
-                  : "Not Set Yet"}
-              </div>
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-[#141821] p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#98A2B3]">
-                Active AI Model
-              </div>
-              <div className="font-mono-tabular mt-1 text-sm font-bold text-[#F5F7FA]">
-                {overview?.health.geminiModel || "gemini-4-hydrogen"}
-              </div>
-            </div>
-          </section>
-
-          <section className="rounded-2xl border border-white/10 bg-[#141821] p-6">
-            <h2 className="mb-1 text-lg font-bold">
-              31 Dec Physical Room Walk-Through
-            </h2>
-            <p className="mb-5 text-xs text-[#98A2B3]">
-              Walk each room before guests arrive to make sure nothing was moved
-              or used for cooking dinner.
-            </p>
-
-            <div className="flex flex-col gap-5">
-              {roomsDraft.map((room) => {
-                const deps = room.tasks.flatMap((t) =>
-                  t.physicalDependencies.map((d, i) => ({
-                    key: `${room.slug}:${t.id}:${i}`,
-                    taskTitle: t.title,
-                    text: d,
-                  })),
-                );
-                return (
-                  <div
-                    key={room.slug}
-                    className="rounded-2xl border border-white/8 bg-[#0C0E13] p-4"
-                  >
-                    <div className="mb-3 flex items-center justify-between">
-                      <h3 className="text-sm font-bold text-[#E5B85B]">
-                        {room.name}
-                      </h3>
-                      <span className="font-mono-tabular text-xs text-[#98A2B3]">
-                        Doorway PIN {room.entryCode}
-                      </span>
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      {deps.map((item) => {
-                        const done = Boolean(checkedItems[item.key]);
-                        return (
-                          <button
-                            key={item.key}
-                            type="button"
-                            onClick={() => togglePreGameCheck(item.key)}
-                            className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
-                              done
-                                ? "border-[#34D399]/30 bg-[#34D399]/10 text-[#A7F3D0] line-through"
-                                : "border-white/8 bg-[#141821] text-slate-200"
-                            }`}
-                          >
-                            <span
-                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
-                                done
-                                  ? "border-[#34D399] bg-[#34D399] text-[#0C0E13]"
-                                  : "border-white/25"
-                              }`}
-                            >
-                              {done && <Check className="h-3.5 w-3.5" />}
-                            </span>
-                            <span>
-                              <strong className="font-semibold">
-                                {item.taskTitle}:
-                              </strong>{" "}
-                              {item.text}
-                            </span>
-                          </button>
-                        );
-                      })}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          togglePreGameCheck(`${room.slug}:poster-hung`)
-                        }
-                        className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
-                          checkedItems[`${room.slug}:poster-hung`]
-                            ? "border-[#34D399]/30 bg-[#34D399]/10 text-[#A7F3D0] line-through"
-                            : "border-white/8 bg-[#141821] text-slate-200"
-                        }`}
-                      >
-                        <CheckCircle2
-                          className={`h-4 w-4 shrink-0 ${
-                            checkedItems[`${room.slug}:poster-hung`]
-                              ? "text-[#34D399]"
-                              : "text-[#667085]"
-                          }`}
-                        />
-                        A4 Doorway QR Poster taped outside {room.name}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        </main>
-      )}
+        )}
+      </main>
     </div>
   );
 }

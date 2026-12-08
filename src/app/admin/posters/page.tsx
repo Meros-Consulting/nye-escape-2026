@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckSquare, FileText, Printer, QrCode } from "lucide-react";
+import { ArrowLeft, Box, CheckSquare, FileText, Printer, QrCode } from "lucide-react";
+import { ArCoastersSheet } from "@/components/admin/ArCoastersSheet";
 import { PosterCard } from "@/components/admin/PosterCard";
 import { SEED_ROOMS } from "@/data/seed-nye";
 
-type PrintTab = "posters" | "clues" | "host-sheet";
+type PrintTab = "posters" | "ar-coasters" | "clues" | "host-sheet";
 
 export default function PostersPrintPage() {
   const [tab, setTab] = useState<PrintTab>("posters");
@@ -52,6 +53,18 @@ export default function PostersPrintPage() {
             >
               <QrCode className="h-3.5 w-3.5" />
               QR Posters (4)
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("ar-coasters")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                tab === "ar-coasters"
+                  ? "bg-[#1B202C] text-white"
+                  : "text-[#98A2B3] hover:text-white"
+              }`}
+            >
+              <Box className="h-3.5 w-3.5" />
+              AR Coasters (4)
             </button>
             <button
               type="button"
@@ -117,6 +130,8 @@ export default function PostersPrintPage() {
             ))}
           </div>
         )}
+
+        {tab === "ar-coasters" && <ArCoastersSheet rooms={SEED_ROOMS} />}
 
         {tab === "clues" && (
           <div className="flex flex-col gap-8">

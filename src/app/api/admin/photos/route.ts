@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { isAdminRequestAuthenticated } from "@/lib/admin-auth";
+import { canHostAccessGame, getAuthenticatedHost } from "@/lib/host-auth";
 import { getSupabaseServiceClient } from "@/lib/supabase/server";
 
 const BUCKET = "room-photos";
@@ -40,9 +40,12 @@ function extractStoragePath(publicUrl: string): string | null {
 }
 
 export async function POST(request: Request) {
-  const authed = await isAdminRequestAuthenticated();
-  if (!authed) {
-    return NextResponse.json({ error: "Admin session required" }, { status: 401 });
+  const auth = await getAuthenticatedHost();
+  if (auth.status === "unauthenticated") {
+    return NextResponse.json({ error: "Host sign-in required" }, { status: 401 });
+  }
+  if (auth.status === "not_invited") {
+    return NextResponse.json({ error: "Host invite required" }, { status: 403 });
   }
 
   const supabase = getSupabaseServiceClient();
@@ -70,12 +73,22 @@ export async function POST(request: Request) {
 
   const { data: room, error: roomErr } = await supabase
     .from("rooms")
-    .select("id, slug, photo_urls")
+    .select("id, game_id, slug, photo_urls")
     .eq("id", parsed.roomId)
     .single();
 
   if (roomErr || !room) {
     return NextResponse.json({ error: "Room not found" }, { status: 404 });
+  }
+
+  const { data: parentGame } = await supabase
+    .from("games")
+    .select("owner_id")
+    .eq("id", room.game_id)
+    .maybeSingle();
+
+  if (!canHostAccessGame(auth.host, parentGame?.owner_id)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const existingUrls = Array.isArray(room.photo_urls)
@@ -99,8 +112,7 @@ export async function POST(request: Request) {
     const img = toUpload[i];
     const buffer = Buffer.from(img.base64Data, "base64");
     const ext = extForMime(img.mimeType);
-    const safeSlug = parsed.roomSlug.replace(/[^a-z0-9-]/gi, "-").toLowerCase();
-    const objectPath = `${safeSlug}/${Date.now()}-${i}-${Math.random()
+    const objectPath = `games/${room.game_id}/${room.id}/${Date.now()}-${i}-${Math.random()
       .toString(36)
       .slice(2, 7)}.${ext}`;
 
@@ -141,9 +153,12 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const authed = await isAdminRequestAuthenticated();
-  if (!authed) {
-    return NextResponse.json({ error: "Admin session required" }, { status: 401 });
+  const auth = await getAuthenticatedHost();
+  if (auth.status === "unauthenticated") {
+    return NextResponse.json({ error: "Host sign-in required" }, { status: 401 });
+  }
+  if (auth.status === "not_invited") {
+    return NextResponse.json({ error: "Host invite required" }, { status: 403 });
   }
 
   const supabase = getSupabaseServiceClient();
@@ -166,12 +181,22 @@ export async function DELETE(request: Request) {
 
   const { data: room, error: roomErr } = await supabase
     .from("rooms")
-    .select("id, photo_urls")
+    .select("id, game_id, photo_urls")
     .eq("id", parsed.roomId)
     .single();
 
   if (roomErr || !room) {
     return NextResponse.json({ error: "Room not found" }, { status: 404 });
+  }
+
+  const { data: parentGame } = await supabase
+    .from("games")
+    .select("owner_id")
+    .eq("id", room.game_id)
+    .maybeSingle();
+
+  if (!canHostAccessGame(auth.host, parentGame?.owner_id)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const storagePath = extractStoragePath(parsed.photoUrl);

@@ -11,6 +11,7 @@ export interface GameStore {
   readonly mode: "supabase" | "solo-demo";
 
   createTeam(params: {
+    gameSlug?: string;
     teamName: string;
     nickname: string;
     deviceId: string;
