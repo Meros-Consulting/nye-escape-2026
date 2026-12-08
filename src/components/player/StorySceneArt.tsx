@@ -19,6 +19,12 @@ const STORY_VIDEO_CLIPS: Partial<
     3: "/stories/zombie-outbreak/act-3.mp4",
     4: "/stories/zombie-outbreak/act-4.mp4",
   },
+  "spy-cipher": {
+    0: "/stories/spy-cipher/act-0.mp4",
+    1: "/stories/spy-cipher/act-1.mp4",
+    2: "/stories/spy-cipher/act-2.mp4",
+    3: "/stories/spy-cipher/act-3.mp4",
+  },
 };
 
 export function hasStoryVideo(storyId: StoryArcId, actNumber: number): boolean {
