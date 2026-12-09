@@ -25,6 +25,13 @@ const STORY_VIDEO_CLIPS: Partial<
     2: "/stories/spy-cipher/act-2.mp4",
     3: "/stories/spy-cipher/act-3.mp4",
   },
+  "time-rift": {
+    0: "/stories/time-rift/act-0.mp4",
+    1: "/stories/time-rift/act-1.mp4",
+    2: "/stories/time-rift/act-2.mp4",
+    3: "/stories/time-rift/act-3.mp4",
+    4: "/stories/time-rift/act-4.mp4",
+  },
 };
 
 export function hasStoryVideo(storyId: StoryArcId, actNumber: number): boolean {
