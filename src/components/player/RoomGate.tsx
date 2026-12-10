@@ -151,26 +151,27 @@ export function RoomGate({
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-          <div className="flex gap-2.5">
+          <div className="flex w-full min-w-0 gap-2.5">
             <input
               id="room-pin"
               aria-label="Doorway 4-digit code"
               type="text"
               inputMode="numeric"
               autoComplete="off"
+              size={4}
               maxLength={4}
               value={pin}
               onChange={(e) => setPin(e.target.value.replace(/[^0-9]/g, ""))}
               placeholder={demoEntryCode || "4821"}
-              className="font-mono-tabular h-14 flex-1 rounded-2xl border border-white/12 bg-[#1B202C] px-4 text-center text-2xl font-bold tracking-[0.28em] text-[#F5F7FA] placeholder:text-[#667085] focus:border-[#E5B85B] focus:outline-none focus:ring-4 focus:ring-[#E5B85B]/15"
+              className="font-mono-tabular h-14 w-full min-w-0 flex-1 rounded-2xl border border-white/12 bg-[#1B202C] px-4 text-center text-2xl font-bold tracking-[0.28em] text-[#F5F7FA] placeholder:text-[#667085] focus:border-[#E5B85B] focus:outline-none focus:ring-4 focus:ring-[#E5B85B]/15"
             />
             <button
               type="submit"
               disabled={pin.length < 4 || submitting}
               aria-label={`Unlock ${room.name} with code`}
-              className="flex h-14 min-w-[64px] items-center justify-center rounded-2xl border border-[#E5B85B]/40 bg-[#E5B85B]/15 px-4 text-[#E5B85B] transition hover:bg-[#E5B85B]/25 disabled:opacity-40"
+              className="flex h-14 min-w-[64px] shrink-0 items-center justify-center rounded-2xl border border-[#E5B85B]/40 bg-[#E5B85B]/15 px-4 text-[#E5B85B] transition hover:bg-[#E5B85B]/25 disabled:opacity-40"
             >
-              <ArrowRight className="h-5 w-5" />
+              <ArrowRight className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
 
