@@ -143,6 +143,8 @@ export interface PublicTaskState {
   hintsRevealed: number;
   revealedHints: { tier: 1 | 2 | 3; text: string }[];
   attempts: number;
+  /** Temporary demo hint shown as input placeholder so testers can type the answer */
+  demoAnswerHint?: string;
 }
 
 export interface PublicRoomSummary {

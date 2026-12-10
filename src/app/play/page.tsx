@@ -699,7 +699,11 @@ export default function PlayPage() {
                           : e.target.value.toUpperCase();
                       setGuess(val);
                     }}
-                    placeholder={activeTask.placeholder || "Type your answer"}
+                    placeholder={
+                      activeTask.demoAnswerHint
+                        ? `Hint: ${activeTask.demoAnswerHint}`
+                        : activeTask.placeholder || "Type your answer"
+                    }
                     className={`font-mono-tabular h-[58px] w-full rounded-2xl border bg-[#1B202C] px-4 text-lg font-semibold tracking-wider text-[#F5F7FA] placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:text-[#667085] focus:outline-none focus:ring-4 ${
                       shake
                         ? "animate-shake border-[#F87171]/70 focus:ring-[#F87171]/20"

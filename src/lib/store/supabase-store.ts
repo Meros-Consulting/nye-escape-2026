@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NYE_GAME_CONFIG } from "@/data/seed-nye";
 import { DEFAULT_STORY_ID, isValidStoryArcId } from "@/data/stories";
+import { isDemoAnswerHintsEnabled } from "@/lib/demo-hints";
 import type {
   PlayerSession,
   RevealHintResult,
@@ -75,8 +76,44 @@ export class SupabaseGameStore implements GameStore {
     });
     if (error) throw new Error(error.message);
     const raw = data as TeamPlayState & { storyId?: string };
+    let demoEntryCode = raw.demoEntryCode;
+    let tasks = raw.tasks;
+
+    if (isDemoAnswerHintsEnabled() && !raw.finished && raw.currentRoom) {
+      try {
+        const res = await fetch("/api/demo-hints", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            teamId: session.teamId,
+            deviceId: session.deviceId,
+          }),
+        });
+        if (res.ok) {
+          const hintsData = (await res.json()) as {
+            demoEntryCode?: string;
+            taskHints?: Record<string, string>;
+          };
+          if (hintsData.demoEntryCode) {
+            demoEntryCode = hintsData.demoEntryCode;
+          }
+          if (hintsData.taskHints) {
+            const taskHints = hintsData.taskHints;
+            tasks = raw.tasks.map((t) => ({
+              ...t,
+              demoAnswerHint: taskHints[t.id] ?? t.demoAnswerHint,
+            }));
+          }
+        }
+      } catch {
+        // Never block gameplay if demo hints lookup fails
+      }
+    }
+
     return {
       ...raw,
+      tasks,
+      demoEntryCode,
       storyId: isValidStoryArcId(raw.storyId) ? raw.storyId : DEFAULT_STORY_ID,
     };
   }

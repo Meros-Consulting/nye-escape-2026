@@ -26,6 +26,13 @@ describe("MemoryGameStore end-to-end Kitchen playthrough", () => {
     expect(initial.currentRoom?.slug).toBe("the-kitchen");
     expect(initial.currentRoomUnlocked).toBe(false);
     expect(initial.memberCount).toBe(1);
+    expect(initial.demoEntryCode).toBe("4821");
+    expect(initial.tasks.map((t) => t.demoAnswerHint)).toEqual([
+      "C-KNOSSOS",
+      "CUISINE ORANGE WHITE",
+      "CROQUET 2",
+      "224",
+    ]);
 
     // Anti-skip: entering The Plug's PIN (7390) gives a friendly wrong-room redirect
     const wrongDoor = await store.unlockRoom(rejoined, "7390");
