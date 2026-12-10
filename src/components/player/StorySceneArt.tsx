@@ -32,6 +32,13 @@ const STORY_VIDEO_CLIPS: Partial<
     3: "/stories/time-rift/act-3.mp4",
     4: "/stories/time-rift/act-4.mp4",
   },
+  "grand-heist": {
+    0: "/stories/grand-heist/act-0.mp4",
+    1: "/stories/grand-heist/act-1.mp4",
+    2: "/stories/grand-heist/act-2.mp4",
+    3: "/stories/grand-heist/act-3.mp4",
+    4: "/stories/grand-heist/act-4.mp4",
+  },
 };
 
 export function hasStoryVideo(storyId: StoryArcId, actNumber: number): boolean {
