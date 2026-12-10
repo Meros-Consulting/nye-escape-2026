@@ -1,5 +1,6 @@
 import { NYE_GAME_CONFIG, SEED_ROOMS } from "@/data/seed-nye";
 import { DEFAULT_STORY_ID, isValidStoryArcId } from "@/data/stories";
+import { isDemoAnswerHintsEnabled, pickDemoAnswerHint } from "@/lib/demo-hints";
 import {
   generateTeamCode,
   isAnswerCorrect,
@@ -204,6 +205,7 @@ export class MemoryGameStore implements GameStore {
       ? SEED_ROOMS.find((r) => r.slug === team.currentRoomSlug) ?? null
       : null;
 
+    const demoHintsEnabled = isDemoAnswerHintsEnabled();
     const tasks: PublicTaskState[] = room
       ? room.tasks
           .filter((t) => t.status === "published")
@@ -228,6 +230,9 @@ export class MemoryGameStore implements GameStore {
                 .filter((h) => h.tier <= hintsRevealed)
                 .map((h) => ({ tier: h.tier, text: h.text })),
               attempts: prog?.attempts ?? 0,
+              demoAnswerHint: demoHintsEnabled
+                ? pickDemoAnswerHint(t.acceptedAnswers, t.inputType)
+                : undefined,
             };
           })
       : [];

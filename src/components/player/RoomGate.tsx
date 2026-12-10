@@ -161,7 +161,7 @@ export function RoomGate({
               maxLength={4}
               value={pin}
               onChange={(e) => setPin(e.target.value.replace(/[^0-9]/g, ""))}
-              placeholder="4821"
+              placeholder={demoEntryCode || "4821"}
               className="font-mono-tabular h-14 flex-1 rounded-2xl border border-white/12 bg-[#1B202C] px-4 text-center text-2xl font-bold tracking-[0.28em] text-[#F5F7FA] placeholder:text-[#667085] focus:border-[#E5B85B] focus:outline-none focus:ring-4 focus:ring-[#E5B85B]/15"
             />
             <button
