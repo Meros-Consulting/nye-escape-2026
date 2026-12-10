@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { canHostAccessGame, getAuthenticatedHost } from "@/lib/host-auth";
-import { generateRoomPuzzlesFromPhotos, getGeminiModel } from "@/lib/gemini";
+import { generateRoomPuzzlesFromPhotos } from "@/lib/gemini";
 import { getSupabaseServiceClient } from "@/lib/supabase/server";
 
 const InlineImageSchema = z.object({
@@ -114,7 +114,7 @@ export async function POST(request: Request) {
           (parsedBody.photoUrls ?? []).map(fetchStoredPhotoAsInline),
         );
 
-    const puzzles = await generateRoomPuzzlesFromPhotos({
+    const { puzzles, model } = await generateRoomPuzzlesFromPhotos({
       roomName: parsedBody.roomName,
       roomSubtitle: parsedBody.roomSubtitle,
       hostNotes: parsedBody.hostNotes,
@@ -156,7 +156,7 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({
-      model: getGeminiModel(),
+      model,
       puzzles,
       savedToDb,
     });
