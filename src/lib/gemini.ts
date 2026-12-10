@@ -1,11 +1,155 @@
-import { GoogleGenAI } from "@google/genai";
+import {
+  GoogleGenAI,
+  ThinkingLevel,
+  type GenerateContentConfig,
+  type HttpRetryOptions,
+} from "@google/genai";
 import { z } from "zod";
 import { normalizeAnswer } from "@/lib/normalize";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
+export const DEFAULT_FALLBACK_GEMINI_MODELS = [
+  "gemini-3.6-flash",
+  "gemini-3.5-flash",
+  "gemini-3.5-flash-lite",
+] as const;
+
+export const GEMINI_RETRY_OPTIONS: HttpRetryOptions = {
+  attempts: 3,
+  initialDelay: 1,
+  maxDelay: 4,
+};
+
+const FAILOVER_ATTEMPT_TIMEOUT_MS = 10_000;
+
+const LIVE_GAMEPLAY_RETRY_OPTIONS: HttpRetryOptions = {
+  attempts: 2,
+  initialDelay: 0.5,
+  maxDelay: 1.5,
+};
 
 export function getGeminiModel(): string {
   return (process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();
+}
+
+export function getGeminiFallbackModels(): string[] {
+  const raw = process.env.GEMINI_FALLBACK_MODELS?.trim();
+  if (!raw) {
+    return [...DEFAULT_FALLBACK_GEMINI_MODELS];
+  }
+  if (raw.toLowerCase() === "none") {
+    return [];
+  }
+  return raw
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean);
+}
+
+export function getGeminiModelChain(): string[] {
+  const primary = getGeminiModel();
+  const seen = new Set<string>([primary]);
+  const chain = [primary];
+  for (const candidate of getGeminiFallbackModels()) {
+    if (!seen.has(candidate)) {
+      seen.add(candidate);
+      chain.push(candidate);
+    }
+  }
+  return chain;
+}
+
+export function createGeminiClient(
+  apiKey: string,
+  retryOptions: HttpRetryOptions = GEMINI_RETRY_OPTIONS,
+): GoogleGenAI {
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      retryOptions,
+    },
+  });
+}
+
+export function usesThinkingLevel(model: string): boolean {
+  const match = model.trim().toLowerCase().match(/^gemini-(\d+)(?:\.|\b|-)/);
+  if (!match) return false;
+  return Number(match[1]) >= 3;
+}
+
+export function buildPuzzleGenerationConfig(
+  model: string,
+  options?: { fastFailover?: boolean },
+): GenerateContentConfig {
+  const base: GenerateContentConfig = usesThinkingLevel(model)
+    ? {
+        responseMimeType: "application/json",
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      }
+    : {
+        responseMimeType: "application/json",
+        temperature: 0.4,
+        thinkingConfig: { thinkingBudget: 512 },
+      };
+
+  if (options?.fastFailover) {
+    return {
+      ...base,
+      httpOptions: {
+        timeout: FAILOVER_ATTEMPT_TIMEOUT_MS,
+        retryOptions: { attempts: 1 },
+      },
+    };
+  }
+  return base;
+}
+
+const FALLBACK_HTTP_STATUSES = new Set([404, 408, 429, 500, 502, 503, 504]);
+
+export function extractGeminiErrorMessage(err: unknown): string {
+  if (!(err instanceof Error)) {
+    return "Unknown Gemini API error.";
+  }
+  const raw = err.message.trim();
+  try {
+    const parsed = JSON.parse(raw) as {
+      error?: { message?: string; status?: string; code?: number };
+    };
+    if (parsed?.error?.message) {
+      const code = parsed.error.code ? ` (${parsed.error.code})` : "";
+      return `${parsed.error.message}${code}`;
+    }
+  } catch {
+    // Not a JSON-encoded error body
+  }
+  return raw || "Gemini request failed.";
+}
+
+export function isModelFallbackError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const errName = (err as { name?: unknown }).name;
+  if (errName === "AbortError" || errName === "TimeoutError") {
+    return true;
+  }
+
+  const maybeStatus =
+    (err as { status?: unknown }).status ??
+    (err as { statusCode?: unknown }).statusCode ??
+    (err as { code?: unknown }).code;
+
+  if (typeof maybeStatus === "number") {
+    if (maybeStatus === 401 || maybeStatus === 403 || maybeStatus === 400) {
+      return false;
+    }
+    if (FALLBACK_HTTP_STATUSES.has(maybeStatus)) {
+      return true;
+    }
+  }
+
+  const msg = err instanceof Error ? err.message : String(err);
+  return /unavailable|overloaded|high demand|resource_exhausted|not_found|deadline_exceeded|timed?\s*out|aborted|\b(404|408|429|500|502|503|504)\b/i.test(
+    msg,
+  );
 }
 
 export const DraftHintSchema = z.object({
@@ -92,21 +236,28 @@ export function filterAnswerLeak(
   return { safe: true, text: nudgeText.trim() };
 }
 
+export interface GenerateContentClient {
+  models: {
+    generateContent: GoogleGenAI["models"]["generateContent"];
+  };
+}
+
 export async function generateRoomPuzzlesFromPhotos(params: {
   roomName: string;
   roomSubtitle?: string | null;
   hostNotes?: string;
   images: { mimeType: string; base64Data: string }[];
-}): Promise<DraftPuzzle[]> {
+  client?: GenerateContentClient;
+}): Promise<{ puzzles: DraftPuzzle[]; model: string }> {
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
+  if (!apiKey && !params.client) {
     throw new Error(
       "GEMINI_API_KEY is not configured on the server. Add it to .env.local or Netlify env vars.",
     );
   }
 
-  const ai = new GoogleGenAI({ apiKey });
-  const model = getGeminiModel();
+  const ai = params.client ?? createGeminiClient(apiKey!);
+  const models = getGeminiModelChain();
 
   const instruction = `You are designing zero-prop physical observation puzzles for a New Year's Eve house escape room.
 Room: ${params.roomName}${params.roomSubtitle ? ` (${params.roomSubtitle})` : ""}.
@@ -153,33 +304,56 @@ Return strict JSON matching:
     })),
   ];
 
-  const response = await ai.models.generateContent({
-    model,
-    contents: [{ role: "user", parts }],
-    config: {
-      responseMimeType: "application/json",
-      temperature: 0.4,
-      thinkingConfig: { thinkingBudget: 512 },
-    },
-  });
+  let lastError: unknown;
 
-  const rawText = response.text;
-  if (!rawText) {
-    throw new Error("Gemini returned an empty response.");
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    const hasNextModel = i < models.length - 1;
+
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: [{ role: "user", parts }],
+        config: buildPuzzleGenerationConfig(model, {
+          fastFailover: hasNextModel,
+        }),
+      });
+
+      const rawText = response.text;
+      if (!rawText) {
+        throw new Error(`Gemini (${model}) returned an empty response.`);
+      }
+
+      // Strip optional markdown JSON fences if the model included them
+      const cleaned = rawText
+        .trim()
+        .replace(/^```(?:json)?\s*/i, "")
+        .replace(/\s*```$/i, "");
+
+      const parsedJson = JSON.parse(cleaned);
+      const normalizedRoot = Array.isArray(parsedJson)
+        ? { puzzles: parsedJson }
+        : parsedJson;
+      const validated = DraftPuzzleListSchema.parse(normalizedRoot);
+      return {
+        puzzles: validated.puzzles,
+        model,
+      };
+    } catch (err) {
+      lastError = err;
+      if (hasNextModel && isModelFallbackError(err)) {
+        continue;
+      }
+      if (i > 0 && isModelFallbackError(err)) {
+        break;
+      }
+      throw new Error(extractGeminiErrorMessage(err));
+    }
   }
 
-  // Strip optional markdown JSON fences if the model included them
-  const cleaned = rawText
-    .trim()
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/i, "");
-
-  const parsedJson = JSON.parse(cleaned);
-  const normalizedRoot = Array.isArray(parsedJson)
-    ? { puzzles: parsedJson }
-    : parsedJson;
-  const validated = DraftPuzzleListSchema.parse(normalizedRoot);
-  return validated.puzzles;
+  throw new Error(
+    `All configured Gemini models (${models.join(", ")}) were unavailable: ${extractGeminiErrorMessage(lastError)}`,
+  );
 }
 
 export async function generateSafeSmartNudge(params: {
@@ -196,7 +370,7 @@ export async function generateSafeSmartNudge(params: {
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
+    const ai = createGeminiClient(apiKey, LIVE_GAMEPLAY_RETRY_OPTIONS);
     const model = getGeminiModel();
 
     const prompt = `You are a warm, calm New Year's Eve escape room host giving a brief 1-2 sentence nudge.
@@ -272,7 +446,7 @@ export async function analyzeArObjectScan(params: {
     };
   }
 
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = createGeminiClient(apiKey, LIVE_GAMEPLAY_RETRY_OPTIONS);
 
   const instruction = `You are the in-world augmented-reality field scanner for an indoor house escape room.
 Story theme: ${params.storyTitle} (Comms channel: ${params.commsLabel})
