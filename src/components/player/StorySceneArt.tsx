@@ -45,6 +45,273 @@ export function hasStoryVideo(storyId: StoryArcId, actNumber: number): boolean {
   return Boolean(STORY_VIDEO_CLIPS[storyId]?.[actNumber]);
 }
 
+export function StorySceneGraphic({
+  story,
+  patternId,
+  compact = false,
+}: {
+  story: StoryArc;
+  patternId: string;
+  compact?: boolean;
+}) {
+  const { accent, secondary } = story.theme;
+  const svgClass = compact ? "h-full w-full p-1" : "h-28 w-56";
+
+  return (
+    <>
+      {/* Subtle tactical grid */}
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full opacity-20"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <defs>
+          <pattern
+            id={patternId}
+            width="24"
+            height="24"
+            patternUnits="userSpaceOnUse"
+          >
+            <path
+              d="M 24 0 L 0 0 0 24"
+              fill="none"
+              stroke="rgba(255,255,255,0.18)"
+              strokeWidth="0.6"
+            />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill={`url(#${patternId})`} />
+      </svg>
+
+      {/* Story-specific animated SVG centerpiece */}
+      <div className="relative flex h-full w-full items-center justify-center">
+        {story.id === "zombie-outbreak" && (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 220 110"
+            className={svgClass}
+            fill="none"
+          >
+            <circle
+              cx="110"
+              cy="55"
+              r="38"
+              stroke={accent}
+              strokeOpacity="0.32"
+              strokeWidth="1.5"
+              strokeDasharray="6 6"
+              className="origin-center animate-slow-spin"
+              style={{ transformOrigin: "110px 55px" }}
+            />
+            <circle
+              cx="110"
+              cy="55"
+              r="24"
+              stroke={secondary}
+              strokeOpacity="0.45"
+              strokeWidth="1.5"
+            />
+            <path
+              d="M24 55 H68 L78 36 L88 74 L98 46 L108 55 H196"
+              stroke={accent}
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <circle cx="110" cy="43" r="6" stroke={accent} strokeWidth="2" />
+            <circle cx="100" cy="61" r="6" stroke={accent} strokeWidth="2" />
+            <circle cx="120" cy="61" r="6" stroke={accent} strokeWidth="2" />
+            <circle cx="110" cy="55" r="3" fill={secondary} />
+          </svg>
+        )}
+
+        {story.id === "spy-cipher" && (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 220 110"
+            className={svgClass}
+            fill="none"
+          >
+            <circle
+              cx="110"
+              cy="55"
+              r="40"
+              stroke={accent}
+              strokeOpacity="0.35"
+              strokeWidth="1.5"
+              strokeDasharray="3 5"
+              className="animate-slow-spin"
+              style={{ transformOrigin: "110px 55px" }}
+            />
+            <circle
+              cx="110"
+              cy="55"
+              r="26"
+              stroke={secondary}
+              strokeOpacity="0.4"
+              strokeWidth="1.2"
+            />
+            <line
+              x1="46"
+              y1="55"
+              x2="174"
+              y2="55"
+              stroke={accent}
+              strokeOpacity="0.3"
+              strokeWidth="1"
+            />
+            <line
+              x1="110"
+              y1="14"
+              x2="110"
+              y2="96"
+              stroke={accent}
+              strokeOpacity="0.3"
+              strokeWidth="1"
+            />
+            <path
+              d="M90 38 H82 V46 M130 38 H138 V46 M90 72 H82 V64 M130 72 H138 V64"
+              stroke={accent}
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+            <rect
+              x="98"
+              y="45"
+              width="24"
+              height="20"
+              rx="4"
+              stroke={secondary}
+              strokeWidth="1.8"
+              fill="rgba(56,189,248,0.12)"
+            />
+            <circle cx="110" cy="55" r="3" fill={accent} />
+          </svg>
+        )}
+
+        {story.id === "time-rift" && (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 220 110"
+            className={svgClass}
+            fill="none"
+          >
+            <ellipse
+              cx="110"
+              cy="55"
+              rx="46"
+              ry="20"
+              stroke={accent}
+              strokeOpacity="0.45"
+              strokeWidth="1.5"
+              transform="rotate(-18 110 55)"
+            />
+            <ellipse
+              cx="110"
+              cy="55"
+              rx="46"
+              ry="20"
+              stroke={secondary}
+              strokeOpacity="0.4"
+              strokeWidth="1.5"
+              transform="rotate(18 110 55)"
+            />
+            <circle
+              cx="110"
+              cy="55"
+              r="24"
+              stroke={accent}
+              strokeWidth="1.8"
+              strokeDasharray="4 4"
+              className="animate-slow-spin"
+              style={{ transformOrigin: "110px 55px" }}
+            />
+            <line
+              x1="110"
+              y1="55"
+              x2="110"
+              y2="37"
+              stroke="#F5F7FA"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
+            <line
+              x1="110"
+              y1="55"
+              x2="122"
+              y2="48"
+              stroke={secondary}
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+            <circle cx="110" cy="55" r="3.5" fill={accent} />
+          </svg>
+        )}
+
+        {story.id === "grand-heist" && (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 220 110"
+            className={svgClass}
+            fill="none"
+          >
+            <line
+              x1="18"
+              y1="20"
+              x2="202"
+              y2="88"
+              stroke={accent}
+              strokeOpacity="0.45"
+              strokeWidth="1.2"
+            />
+            <line
+              x1="18"
+              y1="88"
+              x2="202"
+              y2="20"
+              stroke={accent}
+              strokeOpacity="0.35"
+              strokeWidth="1.2"
+            />
+            <circle
+              cx="110"
+              cy="55"
+              r="34"
+              stroke={secondary}
+              strokeOpacity="0.55"
+              strokeWidth="2"
+              strokeDasharray="8 6"
+              className="animate-slow-spin"
+              style={{ transformOrigin: "110px 55px" }}
+            />
+            <polygon
+              points="110,36 126,52 110,74 94,52"
+              stroke={secondary}
+              strokeWidth="2"
+              fill="rgba(229,184,91,0.16)"
+            />
+            <polyline
+              points="94,52 110,56 126,52"
+              stroke={accent}
+              strokeWidth="1.4"
+            />
+          </svg>
+        )}
+
+        <div
+          aria-hidden="true"
+          className={`animate-scan-sweep pointer-events-none absolute h-px ${
+            compact ? "inset-x-2" : "inset-x-6"
+          }`}
+          style={{
+            background: `linear-gradient(90deg, transparent, ${accent}, transparent)`,
+          }}
+        />
+      </div>
+    </>
+  );
+}
+
 interface StorySceneArtProps {
   story: StoryArc;
   /** 0 = Prologue, 1..4 = Acts I–IV */
@@ -218,259 +485,10 @@ export function StorySceneArt({
           )}
         </>
       ) : (
-        <>
-          {/* Subtle tactical grid */}
-          <svg
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-full w-full opacity-20"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <defs>
-              <pattern
-                id={`grid-${story.id}-${actNumber}`}
-                width="24"
-                height="24"
-                patternUnits="userSpaceOnUse"
-              >
-                <path
-                  d="M 24 0 L 0 0 0 24"
-                  fill="none"
-                  stroke="rgba(255,255,255,0.18)"
-                  strokeWidth="0.6"
-                />
-              </pattern>
-            </defs>
-            <rect
-              width="100%"
-              height="100%"
-              fill={`url(#grid-${story.id}-${actNumber})`}
-            />
-          </svg>
-
-          {/* Story-specific animated SVG centerpiece */}
-          <div className="relative flex h-full w-full items-center justify-center">
-            {story.id === "zombie-outbreak" && (
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 220 110"
-                className="h-28 w-56"
-                fill="none"
-              >
-                <circle
-                  cx="110"
-                  cy="55"
-                  r="38"
-                  stroke={accent}
-                  strokeOpacity="0.32"
-                  strokeWidth="1.5"
-                  strokeDasharray="6 6"
-                  className="origin-center animate-slow-spin"
-                  style={{ transformOrigin: "110px 55px" }}
-                />
-                <circle
-                  cx="110"
-                  cy="55"
-                  r="24"
-                  stroke={secondary}
-                  strokeOpacity="0.45"
-                  strokeWidth="1.5"
-                />
-                <path
-                  d="M24 55 H68 L78 36 L88 74 L98 46 L108 55 H196"
-                  stroke={accent}
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <circle cx="110" cy="43" r="6" stroke={accent} strokeWidth="2" />
-                <circle cx="100" cy="61" r="6" stroke={accent} strokeWidth="2" />
-                <circle cx="120" cy="61" r="6" stroke={accent} strokeWidth="2" />
-                <circle cx="110" cy="55" r="3" fill={secondary} />
-              </svg>
-            )}
-
-            {story.id === "spy-cipher" && (
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 220 110"
-                className="h-28 w-56"
-                fill="none"
-              >
-                <circle
-                  cx="110"
-                  cy="55"
-                  r="40"
-                  stroke={accent}
-                  strokeOpacity="0.35"
-                  strokeWidth="1.5"
-                  strokeDasharray="3 5"
-                  className="animate-slow-spin"
-                  style={{ transformOrigin: "110px 55px" }}
-                />
-                <circle
-                  cx="110"
-                  cy="55"
-                  r="26"
-                  stroke={secondary}
-                  strokeOpacity="0.4"
-                  strokeWidth="1.2"
-                />
-                <line
-                  x1="46"
-                  y1="55"
-                  x2="174"
-                  y2="55"
-                  stroke={accent}
-                  strokeOpacity="0.3"
-                  strokeWidth="1"
-                />
-                <line
-                  x1="110"
-                  y1="14"
-                  x2="110"
-                  y2="96"
-                  stroke={accent}
-                  strokeOpacity="0.3"
-                  strokeWidth="1"
-                />
-                <path
-                  d="M90 38 H82 V46 M130 38 H138 V46 M90 72 H82 V64 M130 72 H138 V64"
-                  stroke={accent}
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-                <rect
-                  x="98"
-                  y="45"
-                  width="24"
-                  height="20"
-                  rx="4"
-                  stroke={secondary}
-                  strokeWidth="1.8"
-                  fill="rgba(56,189,248,0.12)"
-                />
-                <circle cx="110" cy="55" r="3" fill={accent} />
-              </svg>
-            )}
-
-            {story.id === "time-rift" && (
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 220 110"
-                className="h-28 w-56"
-                fill="none"
-              >
-                <ellipse
-                  cx="110"
-                  cy="55"
-                  rx="46"
-                  ry="20"
-                  stroke={accent}
-                  strokeOpacity="0.45"
-                  strokeWidth="1.5"
-                  transform="rotate(-18 110 55)"
-                />
-                <ellipse
-                  cx="110"
-                  cy="55"
-                  rx="46"
-                  ry="20"
-                  stroke={secondary}
-                  strokeOpacity="0.4"
-                  strokeWidth="1.5"
-                  transform="rotate(18 110 55)"
-                />
-                <circle
-                  cx="110"
-                  cy="55"
-                  r="24"
-                  stroke={accent}
-                  strokeWidth="1.8"
-                  strokeDasharray="4 4"
-                  className="animate-slow-spin"
-                  style={{ transformOrigin: "110px 55px" }}
-                />
-                <line
-                  x1="110"
-                  y1="55"
-                  x2="110"
-                  y2="37"
-                  stroke="#F5F7FA"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                />
-                <line
-                  x1="110"
-                  y1="55"
-                  x2="122"
-                  y2="48"
-                  stroke={secondary}
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-                <circle cx="110" cy="55" r="3.5" fill={accent} />
-              </svg>
-            )}
-
-            {story.id === "grand-heist" && (
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 220 110"
-                className="h-28 w-56"
-                fill="none"
-              >
-                <line
-                  x1="18"
-                  y1="20"
-                  x2="202"
-                  y2="88"
-                  stroke={accent}
-                  strokeOpacity="0.45"
-                  strokeWidth="1.2"
-                />
-                <line
-                  x1="18"
-                  y1="88"
-                  x2="202"
-                  y2="20"
-                  stroke={accent}
-                  strokeOpacity="0.35"
-                  strokeWidth="1.2"
-                />
-                <circle
-                  cx="110"
-                  cy="55"
-                  r="34"
-                  stroke={secondary}
-                  strokeOpacity="0.55"
-                  strokeWidth="2"
-                  strokeDasharray="8 6"
-                  className="animate-slow-spin"
-                  style={{ transformOrigin: "110px 55px" }}
-                />
-                <polygon
-                  points="110,36 126,52 110,74 94,52"
-                  stroke={secondary}
-                  strokeWidth="2"
-                  fill="rgba(229,184,91,0.16)"
-                />
-                <polyline
-                  points="94,52 110,56 126,52"
-                  stroke={accent}
-                  strokeWidth="1.4"
-                />
-              </svg>
-            )}
-
-            <div
-              aria-hidden="true"
-              className="animate-scan-sweep pointer-events-none absolute inset-x-6 h-px"
-              style={{
-                background: `linear-gradient(90deg, transparent, ${accent}, transparent)`,
-              }}
-            />
-          </div>
-        </>
+        <StorySceneGraphic
+          story={story}
+          patternId={`grid-${story.id}-${actNumber}`}
+        />
       )}
 
       {/* Top-left comms tag & bottom progress bar */}
