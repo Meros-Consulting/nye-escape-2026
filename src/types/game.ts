@@ -6,13 +6,32 @@ export type GameStatus =
   | "wrap_up"
   | "ended";
 
+export type BuildStep = 1 | 2 | 3 | 4 | 5;
+
+export type RoutingMode = "staggered" | "linear";
+
+export interface RoomCheckpointConfig {
+  doorwayPlacement: string;
+  cutsceneActOverride?: 1 | 2 | 3 | 4 | null;
+  arCoasterEnabled: boolean;
+  arCoasterPlacement: string;
+  windowSpotNote?: string;
+}
+
+export interface GameCheckpointConfig {
+  lobbyPlacement: string;
+  finalePlacement: string;
+  rooms: Record<string, RoomCheckpointConfig>;
+}
+
 export type TaskInputType = "text" | "digits";
 
 export type StoryArcId =
   | "zombie-outbreak"
   | "spy-cipher"
   | "time-rift"
-  | "grand-heist";
+  | "grand-heist"
+  | "dino-escape";
 
 export interface StoryTheme {
   accent: string;

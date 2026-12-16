@@ -123,12 +123,15 @@ export function resolveRoomCutscene(params: {
   escapedRoomName: string;
   nextRoomSlug?: string | null;
   nextRoomName?: string | null;
+  actOverride?: 1 | 2 | 3 | 4 | null;
 }): ResolvedCutscene {
   const story = getStoryArc(params.storyId);
-  const chapterIndex = Math.min(
-    Math.max(params.roomsCleared - 1, 0),
-    story.chapters.length - 1,
-  );
+  const chapterIndex = params.actOverride
+    ? Math.min(Math.max(params.actOverride - 1, 0), story.chapters.length - 1)
+    : Math.min(
+        Math.max(params.roomsCleared - 1, 0),
+        story.chapters.length - 1,
+      );
   const chapter = story.chapters[chapterIndex];
 
   const escapedCodename = getRoomCodename(

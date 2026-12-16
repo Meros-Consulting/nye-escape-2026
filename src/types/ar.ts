@@ -23,7 +23,12 @@ export interface StoryArProfile {
   windowEventSubtitle: string;
   windowHostBroadcastTag: string;
   windowAlertBannerText: string;
-  spectacleType: "zombies" | "helicopter" | "time-rift" | "laser-chopper";
+  spectacleType:
+    | "zombies"
+    | "helicopter"
+    | "time-rift"
+    | "laser-chopper"
+    | "dinos";
 }
 
 export const AR_BROADCAST_PREFIX = "[AR:WINDOW]";
@@ -80,6 +85,22 @@ export const STORY_AR_PROFILES: Record<StoryArcId, StoryArProfile> = {
     windowHostBroadcastTag: `${AR_BROADCAST_PREFIX} SECURITY SWEEP — Searchlights & vault lasers active! Open Thermal Loupe and aim toward the window!`,
     windowAlertBannerText: "Searchlights outside! Tap to scan with Thermal Loupe",
     spectacleType: "laser-chopper",
+  },
+  "dino-escape": {
+    storyId: "dino-escape",
+    scannerName: "Park Seismic Tracker",
+    scannerTagline:
+      "Sweep room objects for breaker relays, project Containment Keys, or scan the stormy paddock glass.",
+    tablePadTitle: "CONTAINMENT RELAY PAD",
+    tablePadInstruction:
+      "Place flat on any table. Point the Seismic Tracker here (or tap the table screen) to materialize Containment Keys.",
+    windowEventTitle: "Apex Predators Outside",
+    windowEventSubtitle:
+      "Point your phone toward a window and pan slowly through the rain to track stalking silhouettes outside.",
+    windowHostBroadcastTag: `${AR_BROADCAST_PREFIX} PERIMETER BREACH — Raptors & T-Rex spotted in the storm outside! Open your Seismic Tracker & aim at the windows!`,
+    windowAlertBannerText:
+      "Footsteps shaking the glass! Tap to scan outside with Seismic Tracker",
+    spectacleType: "dinos",
   },
 };
 

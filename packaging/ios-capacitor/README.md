@@ -1,9 +1,12 @@
-# Apple App Store Packaging (Optional — Post-NYE Phase 7)
+# Apple App Store Packaging (Unified Capacitor)
 
-> For 31 December 2026, playing directly in Safari is the recommended default for iPhone guests. Use this Capacitor wrapper only if you decide to ship a native TestFlight / App Store build later.
+> Unified iOS & Android Capacitor configuration now lives at the repo root in [`capacitor.config.ts`](../../capacitor.config.ts). See [`packaging/mobile-store-setup.md`](../mobile-store-setup.md) for the complete iOS `Info.plist`, Android manifest, and store privacy checklist.
 
-1. Install Capacitor: `npm install @capacitor/core @capacitor/ios @capacitor/haptics @capacitor/share @capacitor/status-bar`
-2. Add the iOS platform: `npx cap add ios`
-3. Add `NSCameraUsageDescription` in `ios/App/App/Info.plist` for in-app doorway QR scanning.
-4. Sync & open in Xcode: `npx cap sync ios && npx cap open ios`
-5. Distribute via **TestFlight** for friends, or prepare native haptics/share/offline features to satisfy App Store Review Guideline 4.2.
+1. Set your production HTTPS deployment URL:
+   ```bash
+   export CAPACITOR_SERVER_URL="https://nye-escape.netlify.app"
+   ```
+2. Add the iOS platform (first time): `npx cap add ios`
+3. Add `NSCameraUsageDescription` and `NSPhotoLibraryUsageDescription` in `ios/App/App/Info.plist`.
+4. Sync & open in Xcode: `npm run cap:sync && npm run cap:ios`
+5. Distribute via **TestFlight** first, then submit to App Store Review.

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Archive,
   Check,
   Copy,
@@ -18,6 +19,8 @@ import {
   Users,
 } from "lucide-react";
 import { buildGameLobbyUrl } from "@/lib/qr";
+import { shareInvite } from "@/lib/native-bridge";
+import { LegalFooterLinks } from "@/components/legal/LegalPageLayout";
 import { getStoryArc } from "@/lib/story-engine";
 import type { GameStatus, StoryArcId } from "@/types/game";
 
@@ -33,6 +36,9 @@ interface EscapeSummary {
   teamCount: number;
   createdAt: string;
   archivedAt: string | null;
+  buildStep?: number;
+  approvedAt?: string | null;
+  unlockedAt?: string | null;
 }
 
 interface HostInfo {
@@ -64,6 +70,41 @@ export default function MyEscapesDashboardPage() {
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteNote, setInviteNote] = useState("");
   const [inviteBusy, setInviteBusy] = useState(false);
+
+  // Account deletion modal state
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [confirmDeleteEmail, setConfirmDeleteEmail] = useState("");
+  const [deleteAccountBusy, setDeleteAccountBusy] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(
+    null,
+  );
+
+  const handleDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!host?.email || deleteAccountBusy) return;
+    setDeleteAccountBusy(true);
+    setDeleteAccountError(null);
+    try {
+      const res = await fetch("/api/admin/account", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmEmail: confirmDeleteEmail.trim() }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setDeleteAccountError(data.error || "Could not delete account.");
+        setDeleteAccountBusy(false);
+        return;
+      }
+      router.replace("/admin/login?deleted=1");
+    } catch {
+      setDeleteAccountError("Network error while deleting account.");
+      setDeleteAccountBusy(false);
+    }
+  };
 
   const loadGames = useCallback(async () => {
     const res = await fetch("/api/admin/games");
@@ -111,11 +152,15 @@ export default function MyEscapesDashboardPage() {
     const origin =
       typeof window !== "undefined" ? window.location.origin : "";
     const url = buildGameLobbyUrl(origin, game.slug);
-    try {
-      await navigator.clipboard.writeText(url);
+    const result = await shareInvite({
+      title: `Join ${game.title}`,
+      text: `Join our escape room! Escape code: ${game.joinCode}`,
+      url,
+    });
+    if (result === "clipboard") {
       setCopiedId(game.id);
       window.setTimeout(() => setCopiedId(null), 2000);
-    } catch {
+    } else if (result === "unsupported") {
       setNotice(`Guest link: ${url}`);
     }
   };
@@ -314,7 +359,9 @@ export default function MyEscapesDashboardPage() {
                           </p>
                         </div>
                         <span className="rounded-full border border-[#E5B85B]/30 bg-[#E5B85B]/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#E5B85B]">
-                          {game.status}
+                          {game.status === "setup"
+                            ? `Setup · Step ${Math.min(5, Math.max(3, game.buildStep || 3))}/5`
+                            : game.status}
                         </span>
                       </div>
 
@@ -347,12 +394,21 @@ export default function MyEscapesDashboardPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <Link
-                        href={`/admin/${game.id}`}
-                        className="btn-gold inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-bold"
-                      >
-                        Open Console
-                      </Link>
+                      {game.status === "setup" ? (
+                        <Link
+                          href={`/admin/${game.id}/build?step=${Math.min(5, Math.max(3, game.buildStep || 3))}`}
+                          className="btn-gold inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-bold"
+                        >
+                          Continue Setup (Step {Math.min(5, Math.max(3, game.buildStep || 3))}/5)
+                        </Link>
+                      ) : (
+                        <Link
+                          href={`/admin/${game.id}`}
+                          className="btn-gold inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-bold"
+                        >
+                          Open Console
+                        </Link>
+                      )}
                       <button
                         type="button"
                         onClick={() => void handleCopyLink(game)}
@@ -501,6 +557,139 @@ export default function MyEscapesDashboardPage() {
             </div>
           </section>
         )}
+
+        {host?.mode === "supabase" && host.email && (
+          <section className="mt-8 rounded-[24px] border border-[#F87171]/25 bg-[#141821] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#FCA5A5]">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  Account Settings
+                </div>
+                <p className="mt-1 text-xs text-[#98A2B3]">
+                  Signed in as{" "}
+                  <span className="font-semibold text-[#F5F7FA]">
+                    {host.email}
+                  </span>
+                  . Permanently delete your Host account, hosted escapes, and
+                  uploaded room photos.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/account-deletion"
+                  className="rounded-xl border border-white/10 bg-[#0C0E13] px-3 py-2 text-xs font-semibold text-[#98A2B3] transition hover:text-[#F5F7FA]"
+                >
+                  Data Policy
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDeleteEmail("");
+                    setDeleteAccountError(null);
+                    setDeleteModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#F87171]/40 bg-[#F87171]/10 px-3.5 py-2 text-xs font-bold text-[#FCA5A5] transition hover:bg-[#F87171]/20"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete Account
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {deleteModalOpen && host?.email && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-account-title"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          >
+            <div className="w-full max-w-md rounded-[24px] border border-[#F87171]/35 bg-[#141821] p-6 shadow-2xl">
+              <div className="mb-2 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#FCA5A5]">
+                <AlertTriangle className="h-4 w-4" />
+                Permanent Action
+              </div>
+              <h2
+                id="delete-account-title"
+                className="text-lg font-bold text-[#F5F7FA]"
+              >
+                Delete your Host account?
+              </h2>
+              <p className="mt-2 text-xs leading-relaxed text-[#98A2B3]">
+                This permanently removes your Host login, all escapes you own,
+                their leaderboards, and all uploaded room photos. This cannot be
+                undone.
+              </p>
+
+              <form
+                onSubmit={handleDeleteAccount}
+                className="mt-4 flex flex-col gap-3"
+              >
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="confirm-delete-email"
+                    className="text-xs font-semibold text-[#D0D5DD]"
+                  >
+                    Type{" "}
+                    <span className="font-mono text-[#F5F7FA]">
+                      {host.email}
+                    </span>{" "}
+                    to confirm
+                  </label>
+                  <input
+                    id="confirm-delete-email"
+                    type="email"
+                    required
+                    autoComplete="off"
+                    value={confirmDeleteEmail}
+                    onChange={(e) => setConfirmDeleteEmail(e.target.value)}
+                    placeholder={host.email}
+                    className="h-11 w-full rounded-xl border border-white/15 bg-[#0C0E13] px-3.5 text-sm text-[#F5F7FA] placeholder:text-[#667085] focus:border-[#F87171] focus:outline-none"
+                  />
+                </div>
+
+                {deleteAccountError && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-[#F87171]/35 bg-[#F87171]/10 px-3 py-2 text-xs text-[#FCA5A5]"
+                  >
+                    {deleteAccountError}
+                  </div>
+                )}
+
+                <div className="mt-2 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={deleteAccountBusy}
+                    onClick={() => setDeleteModalOpen(false)}
+                    className="h-10 rounded-xl border border-white/10 bg-[#1B202C] px-4 text-xs font-semibold text-[#D0D5DD] hover:bg-[#232938]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={
+                      deleteAccountBusy ||
+                      confirmDeleteEmail.trim().toLowerCase() !==
+                        host.email.toLowerCase()
+                    }
+                    className="h-10 rounded-xl bg-[#EF4444] px-4 text-xs font-bold text-white transition hover:bg-[#DC2626] disabled:opacity-50"
+                  >
+                    {deleteAccountBusy
+                      ? "Deleting..."
+                      : "Permanently Delete Account"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        <footer className="mt-10 border-t border-white/8 pt-6">
+          <LegalFooterLinks />
+        </footer>
       </main>
     </div>
   );

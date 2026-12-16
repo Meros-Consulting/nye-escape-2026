@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { canHostAccessGame, getAuthenticatedHost } from "@/lib/host-auth";
+import {
+  extractRoomPhotoStoragePath,
+  ROOM_PHOTOS_BUCKET,
+} from "@/lib/storage-paths";
 import { getSupabaseServiceClient } from "@/lib/supabase/server";
 
-const BUCKET = "room-photos";
+const BUCKET = ROOM_PHOTOS_BUCKET;
 const MAX_PHOTOS_PER_ROOM = 6;
 
 const UploadSchema = z.object({
@@ -32,12 +36,7 @@ function extForMime(mime: "image/jpeg" | "image/png" | "image/webp"): string {
   return "jpg";
 }
 
-function extractStoragePath(publicUrl: string): string | null {
-  const marker = `/storage/v1/object/public/${BUCKET}/`;
-  const idx = publicUrl.indexOf(marker);
-  if (idx === -1) return null;
-  return decodeURIComponent(publicUrl.slice(idx + marker.length));
-}
+const extractStoragePath = extractRoomPhotoStoragePath;
 
 export async function POST(request: Request) {
   const auth = await getAuthenticatedHost();

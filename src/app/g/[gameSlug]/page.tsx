@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, Check, Sparkles, Users } from "lucide-react";
 import { StorySceneGraphic } from "@/components/player/StorySceneArt";
 import { STORY_ARC_LIST } from "@/data/stories";
 import { unlockAudio } from "@/lib/audio";
+import { validateUserText } from "@/lib/moderation";
 import {
   clearPlayerSession,
   getOrCreateDeviceId,
@@ -104,6 +105,22 @@ export default function GameLobbyPage({
       if (tab === "create") setCreateStep(1);
       requestAnimationFrame(() => nicknameInputRef.current?.focus());
       return;
+    }
+
+    const nicknameCheck = validateUserText(nickname, "Nickname");
+    if (!nicknameCheck.ok) {
+      setError(nicknameCheck.error);
+      if (tab === "create") setCreateStep(1);
+      return;
+    }
+
+    if (tab === "create" && teamName.trim()) {
+      const teamNameCheck = validateUserText(teamName, "Team name");
+      if (!teamNameCheck.ok) {
+        setError(teamNameCheck.error);
+        setCreateStep(1);
+        return;
+      }
     }
 
     if (tab === "create" && !storyId) {

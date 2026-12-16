@@ -1,4 +1,8 @@
-# Android Play Store Packaging (Optional — Post-NYE Phase 7)
+# Android Play Store Packaging
+
+> **Recommended for Monetized Releases:** Use the unified **Capacitor Android** setup in [`capacitor.config.ts`](../../capacitor.config.ts) and [`packaging/mobile-store-setup.md`](../mobile-store-setup.md) so Android shares native haptics, share sheets, and **Google Play Billing** (RevenueCat) with iOS.
+
+## Optional Lightweight TWA (Free Web-Only Release)
 
 This wraps the live HTTPS Netlify PWA as a **Trusted Web Activity (TWA)** using Bubblewrap.
 

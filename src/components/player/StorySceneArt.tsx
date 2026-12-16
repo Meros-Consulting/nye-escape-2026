@@ -39,6 +39,13 @@ const STORY_VIDEO_CLIPS: Partial<
     3: "/stories/grand-heist/act-3.mp4",
     4: "/stories/grand-heist/act-4.mp4",
   },
+  "dino-escape": {
+    0: "/stories/dino-escape/act-0.mp4",
+    1: "/stories/dino-escape/act-1.mp4",
+    2: "/stories/dino-escape/act-2.mp4",
+    3: "/stories/dino-escape/act-3.mp4",
+    4: "/stories/dino-escape/act-4.mp4",
+  },
 };
 
 export function hasStoryVideo(storyId: StoryArcId, actNumber: number): boolean {
@@ -295,6 +302,81 @@ export function StorySceneGraphic({
               stroke={accent}
               strokeWidth="1.4"
             />
+          </svg>
+        )}
+
+        {story.id === "dino-escape" && (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 220 110"
+            className={svgClass}
+            fill="none"
+          >
+            {/* Electrified perimeter fence bars */}
+            <line
+              x1="24"
+              y1="22"
+              x2="196"
+              y2="22"
+              stroke={secondary}
+              strokeOpacity="0.35"
+              strokeWidth="1.2"
+              strokeDasharray="6 4"
+            />
+            <line
+              x1="24"
+              y1="88"
+              x2="196"
+              y2="88"
+              stroke={secondary}
+              strokeOpacity="0.35"
+              strokeWidth="1.2"
+              strokeDasharray="6 4"
+            />
+            {/* Seismic radar rings */}
+            <circle
+              cx="110"
+              cy="55"
+              r="34"
+              stroke={accent}
+              strokeOpacity="0.45"
+              strokeWidth="1.6"
+              strokeDasharray="10 5"
+              className="animate-slow-spin"
+              style={{ transformOrigin: "110px 55px" }}
+            />
+            <circle
+              cx="110"
+              cy="55"
+              r="22"
+              stroke={secondary}
+              strokeOpacity="0.5"
+              strokeWidth="1.2"
+            />
+            {/* Three raptor claw slash marks */}
+            <path
+              d="M93 34 C99 48, 101 60, 96 76"
+              stroke={accent}
+              strokeWidth="2.8"
+              strokeLinecap="round"
+            />
+            <path
+              d="M108 30 C114 48, 115 62, 110 80"
+              stroke={accent}
+              strokeWidth="3.2"
+              strokeLinecap="round"
+            />
+            <path
+              d="M123 36 C128 49, 129 60, 124 74"
+              stroke={accent}
+              strokeWidth="2.6"
+              strokeLinecap="round"
+            />
+            {/* Glowing predator eyes */}
+            <ellipse cx="64" cy="52" rx="4.5" ry="2.2" fill={accent} />
+            <ellipse cx="76" cy="52" rx="4.5" ry="2.2" fill={accent} />
+            <circle cx="64" cy="52" r="1.2" fill="#07090D" />
+            <circle cx="76" cy="52" r="1.2" fill="#07090D" />
           </svg>
         )}
 

@@ -422,7 +422,7 @@ export function ArWindowSpectacleCanvas({
   useEffect(() => {
     if (actionPulse > 0) {
       pulseTriggerRef.current = 1;
-      if (storyId === "zombie-outbreak") {
+      if (storyId === "zombie-outbreak" || storyId === "dino-escape") {
         playSound(isVictoryState ? "roomEscaped" : "arZombieThud");
       } else if (storyId === "spy-cipher" || storyId === "grand-heist") {
         playSound("arChopper");
@@ -441,7 +441,9 @@ export function ArWindowSpectacleCanvas({
 
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(
-      storyId === "zombie-outbreak" && !isVictoryState ? 0x07150e : 0x05080d,
+      (storyId === "zombie-outbreak" || storyId === "dino-escape") && !isVictoryState
+        ? 0x07150e
+        : 0x05080d,
       0.055,
     );
 
@@ -846,6 +848,133 @@ export function ArWindowSpectacleCanvas({
         laserLines.forEach((beam, idx) => {
           beam.position.y = 0.8 + idx * 0.48 + Math.sin(t * 1.6 + idx) * 0.32;
         });
+      });
+    } else if (storyId === "dino-escape") {
+      // Escaped Dinosaur: Electrified perimeter fence, storm lightning & stalking T-Rex + raptors outside!
+      const fenceGroup = new THREE.Group();
+      fenceGroup.position.set(0, 1.3, -2.5);
+      scene.add(fenceGroup);
+
+      const postMat = new THREE.MeshStandardMaterial({
+        color: 0x2a3138,
+        metalness: 0.72,
+        roughness: 0.35,
+      });
+      const wireColor = isVictoryState ? 0x22c55e : 0xf59e0b;
+      const wireMat = new THREE.MeshBasicMaterial({
+        color: wireColor,
+        transparent: true,
+        opacity: 0.65,
+      });
+
+      for (const px of [-2.4, 0, 2.4]) {
+        const post = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.06, 0.075, 3.2, 8),
+          postMat,
+        );
+        post.position.set(px, 0.2, 0);
+        fenceGroup.add(post);
+
+        const beacon = new THREE.Mesh(
+          new THREE.SphereGeometry(0.1, 10, 10),
+          new THREE.MeshBasicMaterial({
+            color: isVictoryState ? 0x22c55e : 0xf59e0b,
+          }),
+        );
+        beacon.position.set(px, 1.82, 0);
+        fenceGroup.add(beacon);
+      }
+
+      const fenceWires: THREE.Mesh[] = [];
+      for (let w = 0; w < 5; w++) {
+        const wire = new THREE.Mesh(
+          new THREE.BoxGeometry(5.4, 0.025, 0.025),
+          wireMat,
+        );
+        wire.position.set(0, -0.7 + w * 0.52, 0);
+        fenceGroup.add(wire);
+        fenceWires.push(wire);
+      }
+
+      // Stalking T-Rex silhouette in the stormy distance
+      const trex = new THREE.Group();
+      trex.position.set(0, 1.45, -5.8);
+      scene.add(trex);
+
+      const dinoMat = new THREE.MeshStandardMaterial({
+        color: 0x162119,
+        roughness: 0.75,
+        metalness: 0.1,
+      });
+      const eyeMat = new THREE.MeshBasicMaterial({
+        color: isVictoryState ? 0x22c55e : 0xf59e0b,
+      });
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.25, 1.8), dinoMat);
+      torso.position.set(0, 0.3, -0.5);
+      const neck = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.95, 0.65), dinoMat);
+      neck.position.set(0, 1.05, 0.35);
+      neck.rotation.x = 0.25;
+
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 1.45, 0.72);
+      const upperJaw = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.44, 1.25), dinoMat);
+      upperJaw.position.set(0, 0.14, 0.38);
+      const lowerJaw = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.24, 1.12), dinoMat);
+      lowerJaw.position.set(0, -0.18, 0.32);
+
+      const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), eyeMat);
+      leftEye.position.set(-0.34, 0.22, 0.32);
+      const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), eyeMat);
+      rightEye.position.set(0.34, 0.22, 0.32);
+
+      headGroup.add(upperJaw, lowerJaw, leftEye, rightEye);
+      trex.add(torso, neck, headGroup);
+
+      // Flanking raptor glowing eye pairs darting left and right
+      const raptors: THREE.Group[] = [];
+      for (const rx of [-2.1, 2.1]) {
+        const raptor = new THREE.Group();
+        raptor.position.set(rx, 0.85, -4.1);
+        const rHead = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.26, 0.58), dinoMat);
+        const rEyeL = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+        rEyeL.position.set(-0.15, 0.05, 0.18);
+        const rEyeR = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+        rEyeR.position.set(0.15, 0.05, 0.18);
+        raptor.add(rHead, rEyeL, rEyeR);
+        scene.add(raptor);
+        raptors.push(raptor);
+      }
+
+      const lightning = new THREE.PointLight(0xdbeafe, 0, 24);
+      lightning.position.set(1.5, 5.5, -5.5);
+      scene.add(lightning);
+
+      updateCallbacks.push((t, burst) => {
+        const retreat = isVictoryState ? Math.min(1, t * 0.25) : 0;
+        const stomp = Math.abs(Math.sin(t * 2.2));
+        trex.position.x = Math.sin(t * 0.55) * 0.95;
+        trex.position.y = 1.42 + stomp * 0.18 + burst * 0.12;
+        trex.position.z = -5.6 + Math.sin(t * 0.4) * 0.55 - retreat * 3.8 + burst * 0.65;
+        trex.rotation.y = Math.sin(t * 0.45) * 0.28;
+
+        headGroup.rotation.y = Math.sin(t * 1.1) * 0.3;
+        lowerJaw.rotation.x = 0.08 + Math.max(0, Math.sin(t * 1.8)) * 0.28 + burst * 0.35;
+
+        raptors.forEach((r, idx) => {
+          const dir = idx === 0 ? -1 : 1;
+          r.position.x = dir * (1.85 + Math.sin(t * 1.3 + idx * 2) * 0.65);
+          r.position.y = 0.8 + Math.abs(Math.sin(t * 3.4 + idx)) * 0.22;
+          r.position.z = -3.9 - retreat * 2.5 + Math.cos(t * 0.9 + idx) * 0.5;
+          r.rotation.y = -dir * 0.35 + Math.sin(t * 1.7 + idx) * 0.2;
+        });
+
+        // Electric fence flicker + periodic storm lightning
+        wireMat.opacity = isVictoryState
+          ? 0.72 + Math.sin(t * 4) * 0.1
+          : 0.35 + (Math.sin(t * 19) > 0.2 ? 0.45 : 0) + burst * 0.2;
+        const flash = Math.sin(t * 0.9) > 0.96 || burst > 0.4 ? 4.2 : 0;
+        lightning.intensity = flash;
       });
     } else {
       // Time Rift: Giant Brass Grandfather-Clock & Temporal Portal tearing open the night outside

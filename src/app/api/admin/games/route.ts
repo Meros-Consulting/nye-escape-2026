@@ -9,6 +9,7 @@ import {
   slugifyText,
 } from "@/lib/escape-helpers";
 import { getAuthenticatedHost } from "@/lib/host-auth";
+import { validateUserText } from "@/lib/moderation";
 import { getSupabaseServiceClient } from "@/lib/supabase/server";
 
 const CreateGameSchema = z.object({
@@ -61,6 +62,9 @@ export async function GET() {
           teamCount: 0,
           createdAt: new Date().toISOString(),
           archivedAt: null,
+          buildStep: 5,
+          approvedAt: new Date().toISOString(),
+          unlockedAt: new Date().toISOString(),
         },
       ],
     });
@@ -142,6 +146,14 @@ export async function GET() {
       teamCount: teamCountByGame.get(g.id) ?? 0,
       createdAt: g.created_at,
       archivedAt: g.archived_at ?? null,
+      buildStep:
+        typeof g.build_step === "number"
+          ? g.build_step
+          : g.status === "setup"
+            ? 3
+            : 5,
+      approvedAt: g.approved_at ?? null,
+      unlockedAt: g.unlocked_at ?? null,
     })),
   });
 }
@@ -156,12 +168,6 @@ export async function POST(request: Request) {
   }
 
   const supabase = getSupabaseServiceClient();
-  if (!supabase) {
-    return NextResponse.json(
-      { error: "Connect Supabase to create and persist new escapes." },
-      { status: 503 },
-    );
-  }
 
   let parsed: z.infer<typeof CreateGameSchema>;
   try {
@@ -170,6 +176,34 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Invalid escape details." },
       { status: 400 },
+    );
+  }
+
+  const titleCheck = validateUserText(parsed.title, "Escape title");
+  if (!titleCheck.ok) {
+    return NextResponse.json({ error: titleCheck.error }, { status: 400 });
+  }
+  for (const room of parsed.rooms) {
+    const roomCheck = validateUserText(room.name, "Room name");
+    if (!roomCheck.ok) {
+      return NextResponse.json({ error: roomCheck.error }, { status: 400 });
+    }
+  }
+
+  if (!supabase) {
+    const demoSlug = slugifyText(parsed.slug?.trim() || parsed.title, "my-escape");
+    return NextResponse.json(
+      {
+        ok: true,
+        mode: "solo-demo",
+        game: {
+          id: "solo-demo-game",
+          slug: demoSlug,
+          joinCode: "DEMO26",
+          title: parsed.title.trim(),
+        },
+      },
+      { status: 201 },
     );
   }
 
@@ -191,21 +225,33 @@ export async function POST(request: Request) {
 
   const joinCode = generateGameJoinCode();
 
-  const { data: createdGame, error: gameErr } = await supabase
+  const baseInsert = {
+    owner_id: auth.host.userId,
+    slug,
+    join_code: joinCode,
+    title: parsed.title.trim(),
+    status: "setup",
+    default_story_id: defaultStoryId,
+    timezone: parsed.timezone?.trim() || "Europe/London",
+    end_at: parsed.endAt || null,
+    midnight_at: parsed.midnightAt || null,
+  };
+
+  let { data: createdGame, error: gameErr } = await supabase
     .from("games")
-    .insert({
-      owner_id: auth.host.userId,
-      slug,
-      join_code: joinCode,
-      title: parsed.title.trim(),
-      status: "setup",
-      default_story_id: defaultStoryId,
-      timezone: parsed.timezone?.trim() || "Europe/London",
-      end_at: parsed.endAt || null,
-      midnight_at: parsed.midnightAt || null,
-    })
+    .insert({ ...baseInsert, build_step: 3 })
     .select("id, slug, join_code, title")
     .single();
+
+  if (gameErr && /build_step/i.test(gameErr.message)) {
+    const retry = await supabase
+      .from("games")
+      .insert(baseInsert)
+      .select("id, slug, join_code, title")
+      .single();
+    createdGame = retry.data;
+    gameErr = retry.error;
+  }
 
   if (gameErr || !createdGame) {
     return NextResponse.json(

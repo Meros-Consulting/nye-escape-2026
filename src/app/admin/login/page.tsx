@@ -4,6 +4,7 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Lock, Mail, Sparkles } from "lucide-react";
+import { LegalFooterLinks } from "@/components/legal/LegalPageLayout";
 import { getSupabaseAuthBrowserClient } from "@/lib/supabase/auth-browser";
 
 function HostLoginForm() {
@@ -11,8 +12,10 @@ function HostLoginForm() {
   const nextPath = searchParams.get("next") || "/admin";
   const urlError = searchParams.get("error");
   const blockedEmail = searchParams.get("email");
+  const accountDeleted = searchParams.get("deleted") === "1";
 
   const [email, setEmail] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [sent, setSent] = useState(false);
@@ -31,6 +34,10 @@ function HostLoginForm() {
   const handleMagicLink = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || busy) return;
+    if (!acceptedTerms) {
+      setError("Please accept the Terms of Service and Privacy Policy first.");
+      return;
+    }
     setBusy(true);
     setError(null);
     setSent(false);
@@ -54,6 +61,10 @@ function HostLoginForm() {
   };
 
   const handleGoogleSignIn = async () => {
+    if (!acceptedTerms) {
+      setError("Please accept the Terms of Service and Privacy Policy first.");
+      return;
+    }
     const supabase = getSupabaseAuthBrowserClient();
     if (!supabase) {
       setError("Supabase Auth is not configured in this environment.");
@@ -110,10 +121,47 @@ function HostLoginForm() {
           event. Guests never need an account.
         </p>
 
+        {accountDeleted && (
+          <div
+            role="status"
+            className="mb-5 rounded-2xl border border-[#34D399]/35 bg-[#34D399]/10 p-3.5 text-xs text-[#A7F3D0]"
+          >
+            <div className="mb-0.5 flex items-center gap-1.5 font-bold text-[#34D399]">
+              <CheckCircle2 className="h-4 w-4" />
+              Account deleted
+            </div>
+            Your Host account, hosted escapes, and uploaded room photos have
+            been permanently removed.
+          </div>
+        )}
+
+        <label className="mb-4 flex cursor-pointer items-start gap-2.5 rounded-2xl border border-white/10 bg-[#0C0E13] p-3 text-xs leading-relaxed text-[#98A2B3]">
+          <input
+            type="checkbox"
+            checked={acceptedTerms}
+            onChange={(e) => {
+              setAcceptedTerms(e.target.checked);
+              if (e.target.checked) setError(null);
+            }}
+            className="mt-0.5 h-4 w-4 shrink-0 rounded border-white/20 bg-[#1B202C] accent-[#E5B85B]"
+          />
+          <span>
+            I agree to the{" "}
+            <Link href="/terms" className="text-[#E5B85B] underline">
+              Terms of Service
+            </Link>{" "}
+            and{" "}
+            <Link href="/privacy" className="text-[#E5B85B] underline">
+              Privacy Policy
+            </Link>
+            , including host content &amp; physical safety responsibilities.
+          </span>
+        </label>
+
         <button
           type="button"
           onClick={() => void handleGoogleSignIn()}
-          disabled={googleBusy || busy}
+          disabled={googleBusy || busy || !acceptedTerms}
           className="mb-4 flex h-12 w-full items-center justify-center gap-2.5 rounded-2xl border border-white/15 bg-[#1B202C] text-sm font-semibold text-[#F5F7FA] transition hover:border-white/30 hover:bg-[#232938] disabled:opacity-60"
         >
           <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
@@ -177,7 +225,7 @@ function HostLoginForm() {
 
             <button
               type="submit"
-              disabled={busy || !email.trim()}
+              disabled={busy || !email.trim() || !acceptedTerms}
               className="btn-gold mt-1 flex h-12 items-center justify-center gap-2 rounded-2xl text-sm font-bold disabled:opacity-60"
             >
               <Mail className="h-4 w-4" />
@@ -191,6 +239,8 @@ function HostLoginForm() {
           Only invited emails can sign in as hosts.
         </p>
       </section>
+
+      <LegalFooterLinks className="mt-6" />
     </main>
   );
 }
