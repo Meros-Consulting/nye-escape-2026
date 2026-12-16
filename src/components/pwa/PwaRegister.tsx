@@ -1,10 +1,20 @@
 "use client";
 
 import { useEffect } from "react";
+import { configureNativeStatusBar, isNativeApp } from "@/lib/native-bridge";
 
 export function PwaRegister() {
   useEffect(() => {
-    if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    if (isNativeApp()) {
+      void configureNativeStatusBar();
+      return;
+    }
+
+    if (!("serviceWorker" in navigator)) {
       return;
     }
 

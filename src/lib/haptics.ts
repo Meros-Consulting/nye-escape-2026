@@ -1,9 +1,19 @@
+import { isNativeApp, triggerNativeHaptic } from "@/lib/native-bridge";
+
 /**
- * Tactile feedback where supported (Android Chrome).
- * iOS Safari does not implement navigator.vibrate; silently no-ops there.
+ * Tactile feedback across native iOS/Android (Capacitor Haptics) and Web (navigator.vibrate).
+ * iOS Safari does not implement navigator.vibrate; native iOS builds use Taptic Engine via Capacitor.
  */
 export function triggerHaptic(pattern: "tap" | "success" | "error"): void {
-  if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") {
+  if (isNativeApp()) {
+    void triggerNativeHaptic(pattern);
+    return;
+  }
+
+  if (
+    typeof navigator === "undefined" ||
+    typeof navigator.vibrate !== "function"
+  ) {
     return;
   }
   try {

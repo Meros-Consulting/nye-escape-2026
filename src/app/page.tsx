@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, KeyRound, Lock, Sparkles, Users } from "lucide-react";
+import { LegalFooterLinks } from "@/components/legal/LegalPageLayout";
 import { unlockAudio } from "@/lib/audio";
+import { validateUserText } from "@/lib/moderation";
 import {
   clearPlayerSession,
   getOrCreateDeviceId,
@@ -65,6 +67,11 @@ export default function JoinViaCodeLandingPage() {
     e.preventDefault();
     unlockAudio();
     if (!nickname.trim() || teamCode.trim().length < 4 || busy) return;
+    const nicknameCheck = validateUserText(nickname, "Nickname");
+    if (!nicknameCheck.ok) {
+      setError(nicknameCheck.error);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -316,6 +323,7 @@ export default function JoinViaCodeLandingPage() {
           <Lock className="h-3 w-3 text-[#E5B85B]" />
           Hosting an escape? Open Host Console
         </Link>
+        <LegalFooterLinks className="pt-1" />
       </footer>
     </main>
   );

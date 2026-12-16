@@ -8,6 +8,7 @@ import {
   slugifyText,
 } from "@/lib/escape-helpers";
 import { canHostAccessGame, getAuthenticatedHost } from "@/lib/host-auth";
+import { validateUserText } from "@/lib/moderation";
 import { getSupabaseServiceClient } from "@/lib/supabase/server";
 
 export async function POST(request: Request) {
@@ -80,6 +81,10 @@ export async function POST(request: Request) {
       if (title.length < 2) {
         return NextResponse.json({ error: "Title too short" }, { status: 400 });
       }
+      const check = validateUserText(title, "Escape title");
+      if (!check.ok) {
+        return NextResponse.json({ error: check.error }, { status: 400 });
+      }
       await supabase.from("games").update({ title }).eq("id", game.id);
       return NextResponse.json({ ok: true });
     }
@@ -111,6 +116,40 @@ export async function POST(request: Request) {
           current_room_unlocked: true,
           room_started_at: new Date().toISOString(),
         })
+        .eq("id", teamId)
+        .eq("game_id", game.id);
+      return NextResponse.json({ ok: true });
+    }
+
+    case "rename_team": {
+      const teamId = String(body.teamId || "").trim();
+      const name = String(body.name || "").trim();
+      if (!teamId || name.length < 2 || name.length > 40) {
+        return NextResponse.json(
+          { error: "Team name must be between 2 and 40 characters." },
+          { status: 400 },
+        );
+      }
+      const check = validateUserText(name, "Team name");
+      if (!check.ok) {
+        return NextResponse.json({ error: check.error }, { status: 400 });
+      }
+      await supabase
+        .from("teams")
+        .update({ name })
+        .eq("id", teamId)
+        .eq("game_id", game.id);
+      return NextResponse.json({ ok: true });
+    }
+
+    case "remove_team": {
+      const teamId = String(body.teamId || "").trim();
+      if (!teamId) {
+        return NextResponse.json({ error: "Missing teamId" }, { status: 400 });
+      }
+      await supabase
+        .from("teams")
+        .delete()
         .eq("id", teamId)
         .eq("game_id", game.id);
       return NextResponse.json({ ok: true });
@@ -385,6 +424,115 @@ export async function POST(request: Request) {
       }
 
       return NextResponse.json({ ok: true, game: clonedGame });
+    }
+
+    case "update_build_step": {
+      const step = Number(body.buildStep);
+      if (!Number.isInteger(step) || step < 1 || step > 5) {
+        return NextResponse.json({ error: "Invalid buildStep" }, { status: 400 });
+      }
+      await supabase
+        .from("games")
+        .update({ build_step: step })
+        .eq("id", game.id);
+      return NextResponse.json({ ok: true, buildStep: step });
+    }
+
+    case "save_checkpoints": {
+      const routingMode = body.routingMode === "linear" ? "linear" : "staggered";
+      const checkpointConfig =
+        body.checkpointConfig && typeof body.checkpointConfig === "object"
+          ? body.checkpointConfig
+          : {};
+      const nextStep = Math.max(Number(game.build_step) || 4, 5);
+      const { error: updErr } = await supabase
+        .from("games")
+        .update({
+          routing_mode: routingMode,
+          checkpoint_config: checkpointConfig,
+          build_step: nextStep,
+        })
+        .eq("id", game.id);
+      if (updErr) {
+        return NextResponse.json(
+          { error: `Could not save checkpoints: ${updErr.message}` },
+          { status: 500 },
+        );
+      }
+      return NextResponse.json({ ok: true, routingMode, buildStep: nextStep });
+    }
+
+    case "approve_and_publish_all": {
+      const { data: gameRooms } = await supabase
+        .from("rooms")
+        .select("id")
+        .eq("game_id", game.id);
+      const roomIds = (gameRooms ?? []).map((r) => r.id as string);
+      if (roomIds.length > 0) {
+        const { error: pubErr } = await supabase
+          .from("tasks")
+          .update({ status: "published" })
+          .in("room_id", roomIds);
+        if (pubErr) {
+          return NextResponse.json(
+            { error: `Could not publish tasks: ${pubErr.message}` },
+            { status: 500 },
+          );
+        }
+      }
+      const now = new Date().toISOString();
+      await supabase
+        .from("games")
+        .update({ approved_at: now, build_step: 5 })
+        .eq("id", game.id);
+      return NextResponse.json({ ok: true, approvedAt: now });
+    }
+
+    case "unlock_game": {
+      const stripeConfigured = Boolean(process.env.STRIPE_SECRET_KEY);
+      let allowed = auth.host.role === "super_admin" || !stripeConfigured;
+      let unlockSource = auth.host.role === "super_admin" ? "promo" : "demo";
+
+      if (!allowed && auth.host.userId) {
+        const { data: ent } = await supabase
+          .from("host_entitlements")
+          .select("id, expires_at")
+          .eq("user_id", auth.host.userId)
+          .eq("status", "active")
+          .eq("product_id", "host_pro")
+          .limit(1)
+          .maybeSingle();
+        if (ent && (!ent.expires_at || Date.parse(ent.expires_at) > Date.now())) {
+          allowed = true;
+          unlockSource = "pro";
+        }
+      }
+
+      if (!allowed) {
+        return NextResponse.json(
+          { error: "Payment required to unlock this escape." },
+          { status: 402 },
+        );
+      }
+
+      const now = new Date().toISOString();
+      const { error: unlockErr } = await supabase
+        .from("games")
+        .update({
+          approved_at: game.approved_at || now,
+          unlocked_at: now,
+          unlock_source: unlockSource,
+          status: game.status === "setup" ? "lobby" : game.status,
+          build_step: 5,
+        })
+        .eq("id", game.id);
+      if (unlockErr) {
+        return NextResponse.json(
+          { error: `Could not unlock escape: ${unlockErr.message}` },
+          { status: 500 },
+        );
+      }
+      return NextResponse.json({ ok: true, unlockedAt: now, unlockSource });
     }
 
     default:

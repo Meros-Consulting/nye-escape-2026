@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BellRing, Sparkles, X } from "lucide-react";
+import { BellRing, Flag, Sparkles, X } from "lucide-react";
 import type { PublicTaskState } from "@/types/game";
 
 interface HintDrawerProps {
@@ -39,6 +39,32 @@ export function HintDrawer({
   const [confirmTier, setConfirmTier] = useState<1 | 2 | 3 | null>(null);
   const [busyTier, setBusyTier] = useState<1 | 2 | 3 | null>(null);
   const [helpSent, setHelpSent] = useState(false);
+  const [reportedAiHint, setReportedAiHint] = useState(false);
+  const [reportingAiHint, setReportingAiHint] = useState(false);
+
+  useEffect(() => {
+    setReportedAiHint(false);
+  }, [aiNudge, task?.id]);
+
+  const handleReportAiHint = async () => {
+    if (!aiNudge || reportingAiHint || reportedAiHint) return;
+    setReportingAiHint(true);
+    try {
+      await fetch("/api/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category: "ai_nudge",
+          targetId: task?.id,
+          contentSnippet: aiNudge.slice(0, 400),
+          reason: "Player flagged AI nudge as inaccurate or inappropriate",
+        }),
+      });
+      setReportedAiHint(true);
+    } finally {
+      setReportingAiHint(false);
+    }
+  };
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -109,6 +135,25 @@ export function HintDrawer({
               <p className="text-sm leading-relaxed text-slate-200">
                 {aiNudge || lastFeedback}
               </p>
+            )}
+            {aiNudge && (
+              <div className="mt-2 flex justify-end">
+                {reportedAiHint ? (
+                  <span className="text-[11px] font-medium text-[#34D399]">
+                    Thanks — AI hint reported for review.
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={reportingAiHint}
+                    onClick={() => void handleReportAiHint()}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#98A2B3] transition hover:text-[#FCA5A5] disabled:opacity-50"
+                  >
+                    <Flag className="h-3 w-3" />
+                    {reportingAiHint ? "Reporting..." : "Report AI hint"}
+                  </button>
+                )}
+              </div>
             )}
             {canRequestAiNudge && !aiNudge && (
               <button

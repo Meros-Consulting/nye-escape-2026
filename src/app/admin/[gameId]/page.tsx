@@ -585,6 +585,12 @@ export default function HostGameConsolePage({
               </button>
             ))}
             <Link
+              href={`/admin/${gameId}/build`}
+              className="rounded-lg px-3.5 py-2 text-xs font-semibold text-[#E5B85B] hover:bg-white/5"
+            >
+              Build Wizard
+            </Link>
+            <Link
               href={`/admin/${gameId}/posters`}
               className="rounded-lg px-3.5 py-2 text-xs font-semibold text-[#98A2B3] hover:text-white"
             >
@@ -1096,6 +1102,7 @@ export default function HostGameConsolePage({
                     ["spy-cipher", "🚁 Chopper Landing"],
                     ["time-rift", "⏳ Sky Time Rift"],
                     ["grand-heist", "🚨 Searchlights"],
+                    ["dino-escape", "🦖 Dinos Outside"],
                   ] as const
                 ).map(([arcId, label]) => {
                   const tagMsg = STORY_AR_PROFILES[arcId].windowHostBroadcastTag;
@@ -1126,7 +1133,7 @@ export default function HostGameConsolePage({
               Sets the default narrative for new teams (teams can still choose
               their own arc in the lobby; physical room clues remain identical).
             </p>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
               {STORY_ARC_LIST.map((arc) => {
                 const isDefault =
                   (overview?.game.defaultStoryId || "spy-cipher") === arc.id;
@@ -1207,20 +1214,62 @@ export default function HostGameConsolePage({
                           {t.visited_rooms?.length ?? 0}/4
                         </div>
                       </div>
-                      {!t.current_room_unlocked && t.current_room_slug && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {!t.current_room_unlocked && t.current_room_slug && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              sendAdminAction(
+                                { action: "force_unlock_room", teamId: t.id },
+                                `Unlocked ${t.current_room_slug} for ${t.name}.`,
+                              )
+                            }
+                            className="rounded-lg border border-[#E5B85B]/40 bg-[#E5B85B]/15 px-3 py-1.5 text-xs font-semibold text-[#E5B85B]"
+                          >
+                            Force Unlock
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() =>
-                            sendAdminAction(
-                              { action: "force_unlock_room", teamId: t.id },
-                              `Unlocked ${t.current_room_slug} for ${t.name}.`,
-                            )
-                          }
-                          className="rounded-lg border border-[#E5B85B]/40 bg-[#E5B85B]/15 px-3 py-1.5 text-xs font-semibold text-[#E5B85B]"
+                          onClick={() => {
+                            const nextName = window.prompt(
+                              `Rename team "${t.name}":`,
+                              t.name,
+                            );
+                            if (nextName && nextName.trim() !== t.name) {
+                              void sendAdminAction(
+                                {
+                                  action: "rename_team",
+                                  teamId: t.id,
+                                  name: nextName.trim(),
+                                },
+                                `Renamed team to ${nextName.trim()}.`,
+                              );
+                            }
+                          }}
+                          className="rounded-lg border border-white/15 bg-[#141821] px-2.5 py-1.5 text-xs font-semibold text-[#D0D5DD] hover:border-white/30"
                         >
-                          Force Unlock
+                          Rename
                         </button>
-                      )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `Remove team "${t.name}" from this escape?`,
+                              )
+                            ) {
+                              void sendAdminAction(
+                                { action: "remove_team", teamId: t.id },
+                                `Removed team ${t.name}.`,
+                              );
+                            }
+                          }}
+                          className="rounded-lg border border-[#F87171]/35 bg-[#F87171]/10 px-2.5 py-1.5 text-xs font-semibold text-[#FCA5A5] hover:bg-[#F87171]/20"
+                        >
+                          Remove
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
