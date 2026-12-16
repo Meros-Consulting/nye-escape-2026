@@ -591,6 +591,153 @@ export const STORY_ARC_LIST: StoryArc[] = [
       },
     ],
   },
+  {
+    id: "dino-escape",
+    title: "Apex Breach",
+    shortTitle: "Dino Escape",
+    genreBadge: "Prehistoric Thriller",
+    tagline:
+      "A midnight storm knocked out the estate's electric fences. Restore all 4 security relays before the escaped dinosaurs breach the house.",
+    commsLabel: "PARK OPS // SECTOR 9",
+    theme: {
+      accent: "#F59E0B",
+      secondary: "#22C55E",
+      badgeBg: "rgba(245, 158, 11, 0.14)",
+      badgeBorder: "rgba(245, 158, 11, 0.42)",
+      glow: "rgba(245, 158, 11, 0.24)",
+    },
+    prologue: {
+      headline: "Fence Failure: Paddock Breach",
+      beats: [
+        {
+          speaker: "PARK OPS // SECTOR 9",
+          text: "{{teamName}}, lightning just fried the main perimeter grid! High-voltage fences are down and motion sensors are lighting up across the grounds.",
+        },
+        {
+          speaker: "DR. ELLIS // PALEOBIOLOGY",
+          text: "The raptors are testing the doors and the T-Rex is loose in the rain. Four containment relays across the house will bring the fences back online.",
+        },
+      ],
+      firstDoorwayReason:
+        "Our grid diagnostics trace the first emergency breaker key to {{roomName}} ({{roomCodename}}). Scan the doorway terminal to engage the blast lock and get inside.",
+    },
+    roomCodenames: {
+      "the-kitchen": "Feeding Bay & Cold Prep",
+      "the-plug": "Auxiliary Breaker Bunker",
+      "the-green-room": "Fern-House Raptor Paddock",
+      "the-great-hall": "Main Visitor Rotunda",
+    },
+    chapters: [
+      {
+        actNumber: 1,
+        actLabel: "ACT I · FENCE GRID PRIMED",
+        headline: "Substation Breaker Restored",
+        beats: [
+          {
+            speaker: "PARK OPS // SECTOR 9",
+            text: "Breaker bank in {{escapedRoom}} just snapped online! Ten thousand volts are humming through the outer fence line again.",
+          },
+          {
+            speaker: "WARDEN KANE // CONTAINMENT",
+            text: "Nice work, {{teamName}} — that pushed the T-Rex back from the patio, but two raptors slipped inside the inner perimeter. We need the motion tracker next.",
+          },
+        ],
+        reward: {
+          id: "dino-reward-1",
+          actNumber: 1,
+          name: "Amber Grid Key",
+          code: "REX-01",
+          description:
+            "High-voltage isolation key that re-energizes the outer paddock fence lines.",
+          iconKey: "key",
+        },
+        nextDoorwayReason:
+          "The Seismic Motion Tracker is locked inside {{nextRoom}} ({{nextCodename}}). Unlocking that doorway restores thermal sweeps across the rain-soaked courtyard.",
+      },
+      {
+        actNumber: 2,
+        actLabel: "ACT II · MOTION SENSORS ONLINE",
+        headline: "Thermal Perimeter Locked",
+        beats: [
+          {
+            speaker: "DR. ELLIS // PALEOBIOLOGY",
+            text: "Acoustic radar from {{escapedRoom}} is live! I can see every raptor heat signature moving through the ferns outside the windows.",
+          },
+          {
+            speaker: "WARDEN KANE // CONTAINMENT",
+            text: "Halfway to full lockdown, {{teamName}}. Next we need the genetic transponder key so the sonic lure only calls the escaped predators.",
+          },
+        ],
+        reward: {
+          id: "dino-reward-2",
+          actNumber: 2,
+          name: "Seismic Motion Tracker",
+          code: "REX-02",
+          description:
+            "Acoustic radar unit that pinpoints raptor pack movement through heavy storm rain.",
+          iconKey: "radio",
+        },
+        nextDoorwayReason:
+          "The Amber DNA Override chip is sealed inside {{nextRoom}} ({{nextCodename}}). Scan the doorway terminal to secure the transponder frequency.",
+      },
+      {
+        actNumber: 3,
+        actLabel: "ACT III · SONIC LURE ARMED",
+        headline: "Apex Transponder Synced",
+        beats: [
+          {
+            speaker: "DR. ELLIS // PALEOBIOLOGY",
+            text: "Brilliant — the puzzles in {{escapedRoom}} unlocked the Amber DNA Override! Every predator collar is locked onto our recall frequency.",
+          },
+          {
+            speaker: "PARK OPS // SECTOR 9",
+            text: "One final sector left, {{teamName}}. Reach the master recall console before the storm surge knocks out the backup generator.",
+          },
+        ],
+        reward: {
+          id: "dino-reward-3",
+          actNumber: 3,
+          name: "Amber DNA Override",
+          code: "REX-03",
+          description:
+            "Encrypted genetic transponder key synced to the apex predators' tracking collars.",
+          iconKey: "dna",
+        },
+        nextDoorwayReason:
+          "Only {{nextRoom}} ({{nextCodename}}) holds the estate's master recall siren. Unlocking this final doorway lets you herd every dinosaur back behind the gates.",
+      },
+      {
+        actNumber: 4,
+        actLabel: "ACT IV · CONTAINMENT RESTORED",
+        headline: "Apex Predators Secured!",
+        beats: [
+          {
+            speaker: "WARDEN KANE // CONTAINMENT",
+            text: "The recall beacon in {{escapedRoom}} just fired! The T-Rex and raptors followed the sonic pulse straight back through the paddock gates — locks are green!",
+          },
+          {
+            speaker: "DR. ELLIS // PALEOBIOLOGY",
+            text: "Outstanding work, {{teamName}}. The storm is clearing and the estate is safe — head to the living-room TV for the final ranger debrief!",
+          },
+        ],
+        reward: {
+          id: "dino-reward-4",
+          actNumber: 4,
+          name: "Park Master Beacon",
+          code: "REX-26",
+          description:
+            "High-frequency containment beacon that safely returned every escaped dinosaur to Sector 9.",
+          iconKey: "shield",
+        },
+        nextDoorwayReason:
+          "Containment restored! Head to the living-room TV to see your final ranger ranking.",
+        finaleTitle: "Perimeter Secured!",
+        finaleSummary:
+          "{{teamName}} restored the high-voltage grid, tracked the raptors through the storm, and lured the T-Rex safely back into containment.",
+        finaleRankTitle: "Apex Containment Rangers",
+      },
+    ],
+  },
 ];
 
 export const STORY_ARCS: Record<StoryArcId, StoryArc> = STORY_ARC_LIST.reduce(

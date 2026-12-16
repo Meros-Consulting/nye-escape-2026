@@ -2,13 +2,15 @@
 
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import QRCode from "qrcode";
 import {
   ArrowLeft,
   Box,
   CheckSquare,
   FileText,
+  Lock,
+  MapPin,
   Printer,
   QrCode,
   Sparkles,
@@ -16,7 +18,12 @@ import {
 import { ArCoastersSheet } from "@/components/admin/ArCoastersSheet";
 import { PosterCard } from "@/components/admin/PosterCard";
 import { buildGameLobbyUrl } from "@/lib/qr";
-import type { SeedRoom, StoryArcId } from "@/types/game";
+import type {
+  GameCheckpointConfig,
+  GameStatus,
+  SeedRoom,
+  StoryArcId,
+} from "@/types/game";
 
 type PrintTab = "lobby" | "posters" | "ar-coasters" | "clues" | "host-sheet";
 
@@ -26,9 +33,25 @@ interface PosterOverview {
     slug: string;
     joinCode: string;
     title: string;
+    status?: GameStatus;
     defaultStoryId?: StoryArcId;
+    unlockedAt?: string | null;
+    checkpointConfig?: GameCheckpointConfig;
   };
   rooms: SeedRoom[];
+}
+
+function parsePrintTab(raw: string | null): PrintTab {
+  if (
+    raw === "lobby" ||
+    raw === "posters" ||
+    raw === "ar-coasters" ||
+    raw === "clues" ||
+    raw === "host-sheet"
+  ) {
+    return raw;
+  }
+  return "posters";
 }
 
 export default function GamePostersPrintPage({
@@ -38,7 +61,10 @@ export default function GamePostersPrintPage({
 }) {
   const { gameId } = use(params);
   const router = useRouter();
-  const [tab, setTab] = useState<PrintTab>("posters");
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState<PrintTab>(() =>
+    parsePrintTab(searchParams.get("tab")),
+  );
   const [baseUrl, setBaseUrl] = useState("https://nye-escape.netlify.app");
   const [overview, setOverview] = useState<PosterOverview | null>(null);
   const [lobbyQrSvg, setLobbyQrSvg] = useState("");
@@ -70,6 +96,9 @@ export default function GamePostersPrintPage({
   useEffect(() => {
     if (!overview) return;
     const lobbyUrl = buildGameLobbyUrl(baseUrl, overview.game.slug);
+  const isLockedSetup =
+    overview.game.status === "setup" && !overview.game.unlockedAt;
+  const checkpointCfg = overview.game.checkpointConfig;
     void QRCode.toString(lobbyUrl, {
       type: "svg",
       margin: 1,
@@ -98,6 +127,9 @@ export default function GamePostersPrintPage({
   }
 
   const lobbyUrl = buildGameLobbyUrl(baseUrl, overview.game.slug);
+  const isLockedSetup =
+    overview.game.status === "setup" && !overview.game.unlockedAt;
+  const checkpointCfg = overview.game.checkpointConfig;
 
   return (
     <div className="min-h-dvh bg-[#0C0E13] text-[#F5F7FA]">
@@ -210,6 +242,24 @@ export default function GamePostersPrintPage({
       </header>
 
       <main className="mx-auto max-w-5xl px-6 py-8">
+        {isLockedSetup && (
+          <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5B85B]/40 bg-[#E5B85B]/12 px-5 py-4 text-xs text-[#F5E0A8]">
+            <div className="flex items-center gap-2.5">
+              <Lock className="h-4 w-4 shrink-0 text-[#E5B85B]" />
+              <span>
+                <strong>Setup Draft:</strong> Complete Step 5 (Approve &amp; Pay)
+                to unlock your escape before printing for game night.
+              </span>
+            </div>
+            <Link
+              href={`/admin/${gameId}/build?step=5`}
+              className="btn-gold inline-flex h-9 items-center rounded-xl px-4 text-xs font-bold"
+            >
+              Go to Approve &amp; Pay →
+            </Link>
+          </div>
+        )}
+
         {tab === "lobby" && (
           <article className="print-page mx-auto flex min-h-[255mm] w-full max-w-[460px] flex-col items-center justify-between rounded-2xl bg-white px-10 py-12 text-center text-[#0C0E13] shadow-2xl">
             <div>
@@ -322,7 +372,37 @@ export default function GamePostersPrintPage({
 
         {tab === "host-sheet" && (
           <div className="flex flex-col gap-6">
-            {overview.rooms.map((room) => (
+            {checkpointCfg && (
+              <section className="rounded-2xl bg-white p-6 text-[#0C0E13] shadow-xl">
+                <div className="mb-3 flex items-center gap-2 border-b border-slate-200 pb-2">
+                  <MapPin className="h-4 w-4 text-amber-600" />
+                  <h2 className="text-lg font-extrabold">
+                    House Setup &amp; Cutscene Checkpoint Placement Guide
+                  </h2>
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <div className="font-bold uppercase tracking-wider text-slate-500">
+                      Guest Lobby QR Poster (Prologue)
+                    </div>
+                    <div className="mt-0.5 font-semibold text-slate-900">
+                      {checkpointCfg.lobbyPlacement}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <div className="font-bold uppercase tracking-wider text-slate-500">
+                      Finale Gathering Spot
+                    </div>
+                    <div className="mt-0.5 font-semibold text-slate-900">
+                      {checkpointCfg.finalePlacement}
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )}
+            {overview.rooms.map((room) => {
+              const roomPlacement = checkpointCfg?.rooms?.[room.slug];
+              return (
               <section
                 key={room.id}
                 className="rounded-2xl bg-white p-6 text-[#0C0E13] shadow-xl"
@@ -335,6 +415,18 @@ export default function GamePostersPrintPage({
                     Door PIN: {room.entryCode}
                   </span>
                 </div>
+                {roomPlacement && (
+                  <div className="mb-3 flex flex-wrap gap-2 text-[11px] text-slate-700">
+                    <span className="rounded-lg bg-slate-100 px-2.5 py-1">
+                      <strong>Doorway QR:</strong> {roomPlacement.doorwayPlacement}
+                    </span>
+                    {roomPlacement.arCoasterEnabled && (
+                      <span className="rounded-lg bg-amber-50 px-2.5 py-1 text-amber-900">
+                        <strong>AR Coaster:</strong> {roomPlacement.arCoasterPlacement}
+                      </span>
+                    )}
+                  </div>
+                )}
                 <div className="flex flex-col gap-3">
                   {room.tasks.map((task, idx) => (
                     <div
@@ -358,7 +450,8 @@ export default function GamePostersPrintPage({
                   ))}
                 </div>
               </section>
-            ))}
+              );
+            })}
           </div>
         )}
       </main>

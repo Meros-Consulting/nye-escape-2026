@@ -3,7 +3,9 @@ import { NYE_GAME_CONFIG, SEED_ROOMS } from "@/data/seed-nye";
 import { DEFAULT_STORY_ID, isValidStoryArcId } from "@/data/stories";
 import { getGeminiModel } from "@/lib/gemini";
 import { canHostAccessGame, getAuthenticatedHost } from "@/lib/host-auth";
+import { mergeCheckpointConfig } from "@/lib/room-build";
 import { getSupabaseServiceClient } from "@/lib/supabase/server";
+import type { GameCheckpointConfig, RoutingMode } from "@/types/game";
 
 export async function GET(request: Request) {
   const auth = await getAuthenticatedHost();
@@ -26,6 +28,10 @@ export async function GET(request: Request) {
       mode: "solo-demo",
       host: auth.host,
       health,
+      billing: {
+        stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
+        hasProEntitlement: true,
+      },
       game: {
         id: "solo-demo-game",
         slug: NYE_GAME_CONFIG.slug,
@@ -36,6 +42,12 @@ export async function GET(request: Request) {
         broadcast: null,
         endAt: null,
         archivedAt: null,
+        buildStep: 3,
+        routingMode: "staggered" as RoutingMode,
+        checkpointConfig: mergeCheckpointConfig(null, SEED_ROOMS),
+        approvedAt: null,
+        unlockedAt: null,
+        unlockSource: null,
       },
       rooms: SEED_ROOMS,
       teams: [],
@@ -135,10 +147,36 @@ export async function GET(request: Request) {
       })),
   }));
 
+  let hasProEntitlement = auth.host.role === "super_admin";
+  if (!hasProEntitlement && auth.host.userId) {
+    const { data: ent } = await supabase
+      .from("host_entitlements")
+      .select("id, product_id, expires_at")
+      .eq("user_id", auth.host.userId)
+      .eq("status", "active")
+      .eq("product_id", "host_pro")
+      .limit(1)
+      .maybeSingle();
+    if (ent && (!ent.expires_at || Date.parse(ent.expires_at) > Date.now())) {
+      hasProEntitlement = true;
+    }
+  }
+
+  const routingMode: RoutingMode =
+    game.routing_mode === "linear" ? "linear" : "staggered";
+  const checkpointConfig = mergeCheckpointConfig(
+    (game.checkpoint_config as Partial<GameCheckpointConfig> | null) ?? null,
+    formattedRooms,
+  );
+
   return NextResponse.json({
     mode: "supabase",
     host: auth.host,
     health,
+    billing: {
+      stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
+      hasProEntitlement,
+    },
     game: {
       id: game.id,
       slug: game.slug,
@@ -151,6 +189,17 @@ export async function GET(request: Request) {
       broadcast: game.broadcast,
       endAt: game.end_at,
       archivedAt: game.archived_at ?? null,
+      buildStep:
+        typeof game.build_step === "number"
+          ? game.build_step
+          : game.status === "setup"
+            ? 3
+            : 5,
+      routingMode,
+      checkpointConfig,
+      approvedAt: game.approved_at ?? null,
+      unlockedAt: game.unlocked_at ?? null,
+      unlockSource: game.unlock_source ?? null,
     },
     rooms: formattedRooms,
     teams: teams ?? [],
