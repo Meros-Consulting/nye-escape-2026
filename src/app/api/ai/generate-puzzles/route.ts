@@ -11,6 +11,9 @@ import type {
   TaskMediaClue,
 } from "@/types/game";
 
+export const maxDuration = 26;
+const MAX_VISION_PHOTOS = 4;
+
 const InlineImageSchema = z.object({
   mimeType: z.string().regex(/^image\/(jpeg|png|webp)$/),
   base64Data: z.string().min(50),
@@ -61,7 +64,7 @@ async function fetchStoredPhotoAsInline(
   if (!isAllowedStorageUrl(url)) {
     throw new Error("Photo URL must come from the room-photos storage bucket.");
   }
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(4_500) });
   if (!res.ok) {
     throw new Error(`Could not read stored photo (HTTP ${res.status}).`);
   }
@@ -211,9 +214,11 @@ export async function POST(request: Request) {
       }
     }
 
+    // Cap to 4 photos sent to Gemini Vision to stay well under Netlify's 30s limit
+    const activePhotoUrls = resolvedPhotoUrls.slice(0, MAX_VISION_PHOTOS);
     const resolvedImages = parsedBody.images?.length
-      ? parsedBody.images
-      : await Promise.all(resolvedPhotoUrls.map(fetchStoredPhotoAsInline));
+      ? parsedBody.images.slice(0, MAX_VISION_PHOTOS)
+      : await Promise.all(activePhotoUrls.map(fetchStoredPhotoAsInline));
 
     if (resolvedImages.length === 0) {
       return NextResponse.json(
@@ -238,7 +243,7 @@ export async function POST(request: Request) {
     });
 
     const hydrated = rawPuzzles.map((p) =>
-      hydrateDraftPuzzle(p, resolvedPhotoUrls),
+      hydrateDraftPuzzle(p, activePhotoUrls),
     );
 
     let savedToDb = false;

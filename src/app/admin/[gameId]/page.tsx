@@ -344,10 +344,10 @@ export default function HostGameConsolePage({
       try {
         data = JSON.parse(rawBody);
       } catch {
-        // Non-JSON response (e.g. Netlify 504 timeout or 413 payload limit)
-        if (res.status === 504) {
+        // Non-JSON response (e.g. Netlify 502/504 timeout or 413 payload limit)
+        if (res.status === 504 || res.status === 502) {
           setAiError(
-            "The AI took too long on those photos (server timeout). Try 2–3 photos at a time or tap Draft again.",
+            "The AI took too long on those photos (server timeout). Tap Draft again — it usually succeeds right away!",
           );
           return;
         }

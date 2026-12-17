@@ -273,9 +273,9 @@ export function StepPhotoCapture({
       try {
         data = JSON.parse(rawBody);
       } catch {
-        if (res.status === 504) {
+        if (res.status === 504 || res.status === 502) {
           onError(
-            "The AI took too long on those photos. Try 2–3 photos at a time or tap Generate again.",
+            "The AI took too long on those photos (gateway timeout). Tap Generate again — it usually succeeds right away!",
           );
           return;
         }

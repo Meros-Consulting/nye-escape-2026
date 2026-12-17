@@ -23,6 +23,8 @@ export const GEMINI_RETRY_OPTIONS: HttpRetryOptions = {
 };
 
 const FAILOVER_ATTEMPT_TIMEOUT_MS = 10_000;
+const FALLBACK_ATTEMPT_TIMEOUT_MS = 7_000;
+const TOTAL_GENERATION_BUDGET_MS = 22_000;
 
 const LIVE_GAMEPLAY_RETRY_OPTIONS: HttpRetryOptions = {
   attempts: 2,
@@ -81,7 +83,7 @@ export function usesThinkingLevel(model: string): boolean {
 
 export function buildPuzzleGenerationConfig(
   model: string,
-  options?: { fastFailover?: boolean },
+  options?: { fastFailover?: boolean; timeoutMs?: number },
 ): GenerateContentConfig {
   const base: GenerateContentConfig = usesThinkingLevel(model)
     ? {
@@ -94,11 +96,11 @@ export function buildPuzzleGenerationConfig(
         thinkingConfig: { thinkingBudget: 512 },
       };
 
-  if (options?.fastFailover) {
+  if (options?.fastFailover || typeof options?.timeoutMs === "number") {
     return {
       ...base,
       httpOptions: {
-        timeout: FAILOVER_ATTEMPT_TIMEOUT_MS,
+        timeout: options.timeoutMs ?? FAILOVER_ATTEMPT_TIMEOUT_MS,
         retryOptions: { attempts: 1 },
       },
     };
@@ -431,10 +433,24 @@ Return strict JSON matching:
   ];
 
   let lastError: unknown;
+  const startedAt = Date.now();
 
   for (let i = 0; i < models.length; i++) {
     const model = models[i];
     const hasNextModel = i < models.length - 1;
+    const elapsed = Date.now() - startedAt;
+    const remainingBudget = TOTAL_GENERATION_BUDGET_MS - elapsed;
+
+    if (i > 0 && remainingBudget < 2_500) {
+      break;
+    }
+
+    const attemptCap =
+      i === 0 ? FAILOVER_ATTEMPT_TIMEOUT_MS : FALLBACK_ATTEMPT_TIMEOUT_MS;
+    const attemptTimeoutMs = Math.max(
+      3_000,
+      Math.min(attemptCap, remainingBudget),
+    );
 
     try {
       const response = await ai.models.generateContent({
@@ -442,6 +458,9 @@ Return strict JSON matching:
         contents: [{ role: "user", parts }],
         config: buildPuzzleGenerationConfig(model, {
           fastFailover: hasNextModel,
+          timeoutMs: hasNextModel
+            ? attemptTimeoutMs
+            : Math.max(4_000, remainingBudget),
         }),
       });
 
