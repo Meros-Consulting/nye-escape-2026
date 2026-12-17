@@ -14,6 +14,7 @@ export const DEFAULT_FALLBACK_GEMINI_MODELS = [
   "gemini-3.6-flash",
   "gemini-3.5-flash",
   "gemini-3.5-flash-lite",
+  "gemini-2.5-flash",
 ] as const;
 
 export const GEMINI_RETRY_OPTIONS: HttpRetryOptions = {
@@ -83,7 +84,7 @@ export function usesThinkingLevel(model: string): boolean {
 
 export function buildPuzzleGenerationConfig(
   model: string,
-  options?: { fastFailover?: boolean; timeoutMs?: number },
+  options?: { fastFailover?: boolean; timeoutMs?: number; retryAttempts?: number },
 ): GenerateContentConfig {
   const base: GenerateContentConfig = usesThinkingLevel(model)
     ? {
@@ -97,11 +98,15 @@ export function buildPuzzleGenerationConfig(
       };
 
   if (options?.fastFailover || typeof options?.timeoutMs === "number") {
+    const attempts = options.retryAttempts ?? 1;
     return {
       ...base,
       httpOptions: {
         timeout: options.timeoutMs ?? FAILOVER_ATTEMPT_TIMEOUT_MS,
-        retryOptions: { attempts: 1 },
+        retryOptions:
+          attempts > 1
+            ? { attempts, initialDelay: 2, maxDelay: 5 }
+            : { attempts: 1 },
       },
     };
   }
@@ -490,6 +495,7 @@ Return strict JSON matching:
       Math.min(attemptCap, remainingBudget),
     );
 
+    const isBackgroundBudget = totalBudgetMs > 30_000;
     try {
       const response = await ai.models.generateContent({
         model,
@@ -499,6 +505,7 @@ Return strict JSON matching:
           timeoutMs: hasNextModel
             ? attemptTimeoutMs
             : Math.max(4_000, remainingBudget),
+          retryAttempts: isBackgroundBudget ? 2 : 1,
         }),
       });
 
