@@ -1,4 +1,9 @@
 import { describe, expect, it } from "vitest";
+import {
+  hydrateDraftPuzzle,
+  signWorkerRequest,
+  verifyWorkerSignature,
+} from "@/lib/ai-puzzle-worker";
 import { DraftPuzzleSchema, verifyPhotoMatchTask } from "@/lib/gemini";
 import {
   expandCropBoxForHints,
@@ -148,5 +153,52 @@ describe("MemoryGameStore — tactile tasks & typo feedback", () => {
     const typoRes = await store.submitAnswer(session, "task-kitchen-1", "CKNOSSO");
     expect(typoRes.correct).toBe(false);
     expect(typoRes.nearMissTypo).toBe(true);
+  });
+});
+
+describe("Background AI puzzle worker — HMAC signing & photo hydration", () => {
+  it("verifies valid signatures and rejects tampered or expired ones", () => {
+    const now = 1_797_528_000_000;
+    const jobId = "11111111-2222-3333-4444-555555555555";
+    const sig = signWorkerRequest(jobId, now);
+
+    expect(verifyWorkerSignature(jobId, String(now), sig, now + 1000)).toBe(true);
+    expect(verifyWorkerSignature(jobId, String(now), `${sig.slice(0, -2)}00`, now + 1000)).toBe(false);
+    // Expired (> 5 min old)
+    expect(verifyWorkerSignature(jobId, String(now), sig, now + 6 * 60_000)).toBe(false);
+  });
+
+  it("hydrates mediaClueDraft and referencePhotoIndex against stored photoUrls", () => {
+    const parsed = DraftPuzzleSchema.parse({
+      title: "Find the Brass Compass",
+      prompt: "Locate and scan the brass compass.",
+      inputType: "text",
+      taskType: "photo_match",
+      taskConfig: {
+        photoTargetPrompt: "Small brass compass",
+        photoTargetDescription: "Round brass compass on oak shelf",
+        referencePhotoIndex: 1,
+      },
+      mediaClueDraft: {
+        photoIndex: 0,
+        box: [100, 150, 420, 480],
+        filter: "evidence",
+        caption: "Shelf Corner",
+      },
+      acceptedAnswers: ["PHOTO_VERIFIED"],
+      hints: [
+        { tier: 1, text: "Check the shelf.", penaltySeconds: 30 },
+        { tier: 2, text: "Near the books.", penaltySeconds: 60 },
+        { tier: 3, text: "Right side of shelf.", penaltySeconds: 120 },
+      ],
+    });
+
+    const hydrated = hydrateDraftPuzzle(parsed, [
+      "https://example.supabase.co/storage/v1/object/public/room-photos/p0.jpg",
+      "https://example.supabase.co/storage/v1/object/public/room-photos/p1.jpg",
+    ]);
+
+    expect(hydrated.mediaClue?.photoUrl).toContain("p0.jpg");
+    expect(hydrated.taskConfig?.referencePhotoUrl).toContain("p1.jpg");
   });
 });

@@ -1,18 +1,20 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { isValidStoryArcId } from "@/data/stories";
+import {
+  executePuzzleGenerationJob,
+  fetchStoredPhotoAsInline,
+  hydrateDraftPuzzle,
+  signWorkerRequest,
+  type PuzzleWorkerPayload,
+} from "@/lib/ai-puzzle-worker";
+import { generateRoomPuzzlesFromPhotos } from "@/lib/gemini";
 import { canHostAccessGame, getAuthenticatedHost } from "@/lib/host-auth";
-import { generateRoomPuzzlesFromPhotos, type DraftPuzzle } from "@/lib/gemini";
 import { getSupabaseServiceClient } from "@/lib/supabase/server";
-import type {
-  StoryArcId,
-  TaskConfig,
-  TaskDifficulty,
-  TaskMediaClue,
-} from "@/types/game";
+import type { StoryArcId, TaskDifficulty } from "@/types/game";
 
 export const maxDuration = 26;
-const MAX_VISION_PHOTOS = 4;
+const MAX_SYNC_VISION_PHOTOS = 4;
 
 const InlineImageSchema = z.object({
   mimeType: z.string().regex(/^image\/(jpeg|png|webp)$/),
@@ -27,7 +29,10 @@ const RequestSchema = z
     hostNotes: z.string().max(600).optional(),
     storyId: z.string().optional(),
     difficulty: z.enum(["family", "party", "enthusiast"]).optional(),
-    mode: z.enum(["replace_all", "replace_one", "append"]).optional().default("replace_all"),
+    mode: z
+      .enum(["replace_all", "replace_one", "append"])
+      .optional()
+      .default("replace_all"),
     replaceTaskId: z.string().min(1).optional(),
     steerNote: z.string().max(300).optional(),
     existingTitles: z.array(z.string().max(120)).max(12).optional(),
@@ -43,105 +48,18 @@ const RequestSchema = z
     { message: "Please attach or store 1–6 JPEG/PNG/WebP photos." },
   );
 
-function isAllowedStorageUrl(url: string): boolean {
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!base) return false;
+function resolveNetlifyWorkerOrigin(requestUrl: string): string | null {
+  const isNetlifyRuntime =
+    process.env.NETLIFY === "true" ||
+    Boolean(process.env.DEPLOY_PRIME_URL) ||
+    Boolean(process.env.URL);
+  if (!isNetlifyRuntime) return null;
+
   try {
-    const target = new URL(url);
-    const allowed = new URL(base);
-    return (
-      target.origin === allowed.origin &&
-      target.pathname.startsWith("/storage/v1/object/public/room-photos/")
-    );
+    return new URL(requestUrl).origin;
   } catch {
-    return false;
+    return process.env.DEPLOY_PRIME_URL || process.env.URL || null;
   }
-}
-
-async function fetchStoredPhotoAsInline(
-  url: string,
-): Promise<{ mimeType: string; base64Data: string }> {
-  if (!isAllowedStorageUrl(url)) {
-    throw new Error("Photo URL must come from the room-photos storage bucket.");
-  }
-  const res = await fetch(url, { signal: AbortSignal.timeout(4_500) });
-  if (!res.ok) {
-    throw new Error(`Could not read stored photo (HTTP ${res.status}).`);
-  }
-  const contentType = res.headers.get("content-type") || "image/jpeg";
-  const mimeType = /^image\/(jpeg|png|webp)/.test(contentType)
-    ? contentType.split(";")[0]
-    : "image/jpeg";
-  const arr = await res.arrayBuffer();
-  return {
-    mimeType,
-    base64Data: Buffer.from(arr).toString("base64"),
-  };
-}
-
-function hydrateDraftPuzzle(
-  p: DraftPuzzle,
-  photoUrls: string[],
-): {
-  title: string;
-  prompt: string;
-  inputType: "text" | "digits";
-  taskType: DraftPuzzle["taskType"];
-  taskConfig: TaskConfig | null;
-  mediaClue: TaskMediaClue | null;
-  placeholder: string;
-  formatHint: string;
-  acceptedAnswers: string[];
-  answerParts: string[][];
-  hints: DraftPuzzle["hints"];
-  physicalDependencies: string[];
-  needsCountVerification: boolean;
-} {
-  let mediaClue: TaskMediaClue | null = null;
-  if (p.mediaClueDraft && photoUrls.length > 0) {
-    const idx = Math.min(
-      Math.max(0, p.mediaClueDraft.photoIndex),
-      photoUrls.length - 1,
-    );
-    const url = photoUrls[idx];
-    if (url) {
-      mediaClue = {
-        photoUrl: url,
-        box: p.mediaClueDraft.box,
-        filter: p.mediaClueDraft.filter ?? "evidence",
-        caption: p.mediaClueDraft.caption,
-      };
-    }
-  }
-
-  let taskConfig: TaskConfig | null = null;
-  if (p.taskConfig) {
-    const { referencePhotoIndex, ...rest } = p.taskConfig;
-    const refUrl =
-      typeof referencePhotoIndex === "number" && photoUrls.length > 0
-        ? photoUrls[Math.min(Math.max(0, referencePhotoIndex), photoUrls.length - 1)]
-        : undefined;
-    taskConfig = {
-      ...rest,
-      ...(refUrl ? { referencePhotoUrl: refUrl } : {}),
-    };
-  }
-
-  return {
-    title: p.title,
-    prompt: p.prompt,
-    inputType: p.inputType,
-    taskType: p.taskType,
-    taskConfig,
-    mediaClue,
-    placeholder: p.placeholder || "",
-    formatHint: p.formatHint || "",
-    acceptedAnswers: p.acceptedAnswers ?? [],
-    answerParts: p.answerParts ?? [],
-    hints: p.hints ?? [],
-    physicalDependencies: p.physicalDependencies ?? [],
-    needsCountVerification: Boolean(p.needsCountVerification),
-  };
 }
 
 export async function POST(request: Request) {
@@ -177,6 +95,7 @@ export async function POST(request: Request) {
         ? parsedBody.storyId
         : undefined;
     let resolvedDifficulty: TaskDifficulty = parsedBody.difficulty ?? "party";
+    let parentGameId: string | null = null;
 
     if (supabase && parsedBody.roomId) {
       const { data: roomRow } = await supabase
@@ -187,6 +106,8 @@ export async function POST(request: Request) {
       if (!roomRow) {
         return NextResponse.json({ error: "Room not found" }, { status: 404 });
       }
+      parentGameId = roomRow.game_id as string;
+
       const { data: parentGame } = await supabase
         .from("games")
         .select("owner_id, default_story_id, difficulty")
@@ -214,11 +135,113 @@ export async function POST(request: Request) {
       }
     }
 
-    // Cap to 4 photos sent to Gemini Vision to stay well under Netlify's 30s limit
-    const activePhotoUrls = resolvedPhotoUrls.slice(0, MAX_VISION_PHOTOS);
+    // Async Netlify Background Function path (Supabase mode with stored room photos)
+    if (
+      supabase &&
+      parsedBody.roomId &&
+      parentGameId &&
+      parsedBody.autoSave !== false &&
+      resolvedPhotoUrls.length > 0 &&
+      !parsedBody.images?.length
+    ) {
+      const { data: jobRow, error: jobErr } = await supabase
+        .from("ai_generation_jobs")
+        .insert({
+          game_id: parentGameId,
+          room_id: parsedBody.roomId,
+          mode: parsedBody.mode,
+          replace_task_id: parsedBody.replaceTaskId ?? null,
+          status: "queued",
+          stage: "Queued for AI analysis...",
+        })
+        .select("id")
+        .single();
+
+      if (jobErr || !jobRow) {
+        throw new Error(
+          `Could not create generation job: ${jobErr?.message || "Unknown error"}`,
+        );
+      }
+
+      const workerPayload: PuzzleWorkerPayload = {
+        jobId: jobRow.id as string,
+        roomId: parsedBody.roomId,
+        roomName: parsedBody.roomName,
+        roomSubtitle: parsedBody.roomSubtitle,
+        hostNotes: parsedBody.hostNotes,
+        storyId: resolvedStoryId,
+        difficulty: resolvedDifficulty,
+        mode: parsedBody.mode,
+        replaceTaskId: parsedBody.replaceTaskId,
+        steerNote: parsedBody.steerNote,
+        existingTitles: parsedBody.existingTitles,
+        photoUrls: resolvedPhotoUrls,
+      };
+
+      const workerOrigin = resolveNetlifyWorkerOrigin(request.url);
+      if (workerOrigin) {
+        const ts = Date.now();
+        const sig = signWorkerRequest(workerPayload.jobId, ts);
+        try {
+          const workerRes = await fetch(
+            `${workerOrigin}/.netlify/functions/generate-puzzles-worker`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "x-worker-ts": String(ts),
+                "x-worker-signature": sig,
+              },
+              body: JSON.stringify(workerPayload),
+              signal: AbortSignal.timeout(8_000),
+            },
+          );
+
+          if (workerRes.status === 202 || workerRes.ok) {
+            return NextResponse.json(
+              {
+                queued: true,
+                jobId: workerPayload.jobId,
+                status: "queued",
+                stage: "Queued for AI analysis...",
+              },
+              { status: 202 },
+            );
+          }
+          console.warn(
+            "[generate-puzzles] Background worker trigger returned",
+            workerRes.status,
+            "— falling back to inline execution.",
+          );
+        } catch (dispatchErr) {
+          console.warn(
+            "[generate-puzzles] Background worker dispatch failed, falling back inline:",
+            dispatchErr,
+          );
+        }
+      }
+
+      // Local dev or fallback inline execution (still updates ai_generation_jobs)
+      const { model, puzzles } = await executePuzzleGenerationJob(
+        workerPayload,
+        { backgroundBudget: false },
+      );
+
+      return NextResponse.json({
+        model,
+        puzzles,
+        savedToDb: true,
+        jobId: workerPayload.jobId,
+      });
+    }
+
+    // Synchronous path for Solo/Demo mode (inline base64 images)
+    const activePhotoUrls = resolvedPhotoUrls.slice(0, MAX_SYNC_VISION_PHOTOS);
     const resolvedImages = parsedBody.images?.length
-      ? parsedBody.images.slice(0, MAX_VISION_PHOTOS)
-      : await Promise.all(activePhotoUrls.map(fetchStoredPhotoAsInline));
+      ? parsedBody.images.slice(0, MAX_SYNC_VISION_PHOTOS)
+      : await Promise.all(
+          activePhotoUrls.map((u) => fetchStoredPhotoAsInline(u, 4_500)),
+        );
 
     if (resolvedImages.length === 0) {
       return NextResponse.json(
@@ -246,112 +269,10 @@ export async function POST(request: Request) {
       hydrateDraftPuzzle(p, activePhotoUrls),
     );
 
-    let savedToDb = false;
-    if (supabase && parsedBody.roomId && parsedBody.autoSave !== false) {
-      if (parsedBody.mode === "replace_one" && parsedBody.replaceTaskId && hydrated[0]) {
-        const p = hydrated[0];
-        const { error: updErr } = await supabase
-          .from("tasks")
-          .update({
-            status: "draft",
-            title: p.title,
-            prompt: p.prompt,
-            input_type: p.inputType,
-            task_type: p.taskType,
-            task_config: p.taskConfig,
-            media_clue: p.mediaClue,
-            placeholder: p.placeholder,
-            format_hint: p.formatHint,
-            accepted_answers: p.acceptedAnswers,
-            answer_parts: p.answerParts,
-            hints: p.hints,
-            physical_dependencies: p.needsCountVerification
-              ? ["⚠ Verify exact count in room", ...p.physicalDependencies]
-              : p.physicalDependencies,
-          })
-          .eq("id", parsedBody.replaceTaskId)
-          .eq("room_id", parsedBody.roomId);
-
-        if (updErr) {
-          throw new Error(`Generated clue, but failed to update task: ${updErr.message}`);
-        }
-        savedToDb = true;
-      } else if (parsedBody.mode === "append" && hydrated[0]) {
-        const { data: existing } = await supabase
-          .from("tasks")
-          .select("sort_order")
-          .eq("room_id", parsedBody.roomId);
-        const nextOrder =
-          Math.max(0, ...(existing ?? []).map((r) => Number(r.sort_order) || 0)) + 1;
-        const p = hydrated[0];
-        const { error: insErr } = await supabase.from("tasks").insert({
-          room_id: parsedBody.roomId,
-          sort_order: nextOrder,
-          status: "draft",
-          title: p.title,
-          prompt: p.prompt,
-          input_type: p.inputType,
-          task_type: p.taskType,
-          task_config: p.taskConfig,
-          media_clue: p.mediaClue,
-          placeholder: p.placeholder,
-          format_hint: p.formatHint,
-          accepted_answers: p.acceptedAnswers,
-          answer_parts: p.answerParts,
-          hints: p.hints,
-          physical_dependencies: p.needsCountVerification
-            ? ["⚠ Verify exact count in room", ...p.physicalDependencies]
-            : p.physicalDependencies,
-        });
-        if (insErr) {
-          throw new Error(`Generated clue, but failed to append task: ${insErr.message}`);
-        }
-        savedToDb = true;
-      } else {
-        const { error: delErr } = await supabase
-          .from("tasks")
-          .delete()
-          .eq("room_id", parsedBody.roomId);
-        if (delErr) {
-          throw new Error(
-            `Generated puzzles, but failed to clear old tasks: ${delErr.message}`,
-          );
-        }
-
-        const { error: insErr } = await supabase.from("tasks").insert(
-          hydrated.map((p, idx) => ({
-            room_id: parsedBody.roomId,
-            sort_order: idx + 1,
-            status: "draft",
-            title: p.title,
-            prompt: p.prompt,
-            input_type: p.inputType,
-            task_type: p.taskType,
-            task_config: p.taskConfig,
-            media_clue: p.mediaClue,
-            placeholder: p.placeholder,
-            format_hint: p.formatHint,
-            accepted_answers: p.acceptedAnswers,
-            answer_parts: p.answerParts,
-            hints: p.hints,
-            physical_dependencies: p.needsCountVerification
-              ? ["⚠ Verify exact count in room", ...p.physicalDependencies]
-              : p.physicalDependencies,
-          })),
-        );
-        if (insErr) {
-          throw new Error(
-            `Generated puzzles, but failed to save drafts: ${insErr.message}`,
-          );
-        }
-        savedToDb = true;
-      }
-    }
-
     return NextResponse.json({
       model,
       puzzles: hydrated,
-      savedToDb,
+      savedToDb: false,
     });
   } catch (err) {
     return NextResponse.json(

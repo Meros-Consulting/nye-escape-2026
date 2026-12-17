@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { resizeRoomPhoto, type ResizedPhoto } from "@/lib/image-resize";
 import { PHOTO_NOTE_CHIPS } from "@/lib/room-build";
+import { useAiJobPoller } from "@/lib/use-ai-job-poller";
 import type {
   SeedRoom,
   SeedTask,
@@ -88,10 +89,28 @@ export function StepPhotoCapture({
   const [dirtyRoomSlugs, setDirtyRoomSlugs] = useState<Record<string, boolean>>({});
   const [savingTasks, setSavingTasks] = useState(false);
 
+  const { jobsByRoom, trackJob } = useAiJobPoller({
+    onCompleted: async (info) => {
+      await onReloadOverview();
+      setDirtyRoomSlugs((prev) => ({ ...prev, [info.roomSlug]: false }));
+      onNotice(
+        info.mode === "replace_one"
+          ? `Swapped clue in ${info.roomName} with a fresh AI idea${info.model ? ` (${info.model})` : ""}.`
+          : `Generated & saved ${info.puzzleCount ?? "fresh"} clues for ${info.roomName}${info.model ? ` with ${info.model}` : ""}. Review the answers below!`,
+      );
+    },
+    onFailed: (roomName, errMsg) => {
+      onError(`${roomName}: ${errMsg}`);
+    },
+  });
+
   const activeRoom =
     rooms.find((r) => r.slug === activeRoomSlug) ?? rooms[0] ?? null;
 
   if (!activeRoom) return null;
+
+  const activeBgJob = jobsByRoom[activeRoom.slug] ?? null;
+  const isRoomGenerating = aiBusy || Boolean(activeBgJob);
 
   const storedPhotoUrls = activeRoom.photoUrls ?? [];
   const localPhotos = localPhotosByRoom[activeRoom.slug] ?? [];
@@ -215,15 +234,11 @@ export function StepPhotoCapture({
   };
 
   const handleGenerateDrafts = async () => {
-    if (totalPhotoCount === 0 || aiBusy) return;
+    if (totalPhotoCount === 0 || isRoomGenerating) return;
     setAiBusy(true);
     onError(null);
     onNotice(null);
-    setAiStage("Scanning room photos for visual details...");
-
-    const stageTimer = window.setTimeout(() => {
-      setAiStage("Drafting zero-prop clues & 3-tier hints...");
-    }, 3500);
+    setAiStage("Starting AI analysis...");
 
     try {
       const payload =
@@ -260,6 +275,9 @@ export function StepPhotoCapture({
 
       const rawBody = await res.text();
       let data: {
+        queued?: boolean;
+        jobId?: string;
+        stage?: string;
         model?: string;
         savedToDb?: boolean;
         puzzles?: Array<
@@ -280,6 +298,21 @@ export function StepPhotoCapture({
           return;
         }
         onError(`Server returned ${res.status}. Please try again.`);
+        return;
+      }
+
+      if (res.status === 202 && data.queued && data.jobId) {
+        trackJob({
+          jobId: data.jobId,
+          roomSlug: activeRoom.slug,
+          roomName: activeRoom.name,
+          status: "queued",
+          stage: data.stage || "Queued for AI analysis...",
+          mode: "replace_all",
+        });
+        onNotice(
+          `${activeRoom.name} is generating in the background — feel free to snap photos in another room while it finishes!`,
+        );
         return;
       }
 
@@ -332,7 +365,6 @@ export function StepPhotoCapture({
           : "Network error while contacting AI.",
       );
     } finally {
-      window.clearTimeout(stageTimer);
       setAiBusy(false);
       setAiStage("");
     }
@@ -383,6 +415,9 @@ export function StepPhotoCapture({
         body: JSON.stringify(payload),
       });
       const data = (await res.json().catch(() => ({}))) as {
+        queued?: boolean;
+        jobId?: string;
+        stage?: string;
         savedToDb?: boolean;
         puzzles?: Array<
           Omit<SeedTask, "id" | "roomSlug" | "sortOrder" | "status"> & {
@@ -391,6 +426,19 @@ export function StepPhotoCapture({
         >;
         error?: string;
       };
+      if (res.status === 202 && data.queued && data.jobId) {
+        trackJob({
+          jobId: data.jobId,
+          roomSlug: activeRoom.slug,
+          roomName: activeRoom.name,
+          status: "queued",
+          stage: data.stage || `Swapping "${task.title}"...`,
+          mode: "replace_one",
+          replaceTaskId: task.id,
+        });
+        onNotice(`Swapping "${task.title}" in the background...`);
+        return;
+      }
       if (!res.ok || !data.puzzles?.[0]) {
         onError(data.error || "Could not swap clue with AI.");
         return;
@@ -509,6 +557,7 @@ export function StepPhotoCapture({
           {rooms.map((room, idx) => {
             const isSelected = room.slug === activeRoom.slug;
             const hasClues = room.tasks.length > 0;
+            const roomBgJob = jobsByRoom[room.slug];
             const photoCount =
               mode === "supabase"
                 ? (room.photoUrls?.length ?? 0)
@@ -528,21 +577,31 @@ export function StepPhotoCapture({
               >
                 <span
                   className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold ${
-                    hasClues
-                      ? "bg-[#34D399]/20 text-[#34D399]"
-                      : isSelected
-                        ? "bg-[#E5B85B] text-[#14110A]"
-                        : "bg-white/10 text-[#98A2B3]"
+                    roomBgJob
+                      ? "bg-[#E5B85B]/20 text-[#E5B85B]"
+                      : hasClues
+                        ? "bg-[#34D399]/20 text-[#34D399]"
+                        : isSelected
+                          ? "bg-[#E5B85B] text-[#14110A]"
+                          : "bg-white/10 text-[#98A2B3]"
                   }`}
                 >
-                  {hasClues ? <Check className="h-3 w-3" /> : idx + 1}
+                  {roomBgJob ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : hasClues ? (
+                    <Check className="h-3 w-3" />
+                  ) : (
+                    idx + 1
+                  )}
                 </span>
                 <div>
                   <div className="text-xs font-bold text-[#F5F7FA]">
                     {room.name}
                   </div>
                   <div className="text-[10px] text-[#98A2B3]">
-                    {photoCount} photo{photoCount === 1 ? "" : "s"} · {room.tasks.length} clue{room.tasks.length === 1 ? "" : "s"}
+                    {roomBgJob
+                      ? "Generating..."
+                      : `${photoCount} photo${photoCount === 1 ? "" : "s"} · ${room.tasks.length} clue${room.tasks.length === 1 ? "" : "s"}`}
                   </div>
                 </div>
               </button>
@@ -745,14 +804,14 @@ export function StepPhotoCapture({
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            disabled={totalPhotoCount === 0 || aiBusy || photoBusy}
+            disabled={totalPhotoCount === 0 || isRoomGenerating || photoBusy}
             onClick={() => void handleGenerateDrafts()}
             className="btn-gold inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-sm font-bold sm:flex-initial"
           >
-            {aiBusy ? (
+            {isRoomGenerating ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                {aiStage || "Generating Clues..."}
+                {activeBgJob?.stage || aiStage || "Generating Clues..."}
               </>
             ) : activeRoom.tasks.length > 0 ? (
               <>

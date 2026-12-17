@@ -347,6 +347,10 @@ export async function generateRoomPuzzlesFromPhotos(params: {
   count?: number;
   steerNote?: string;
   existingTitles?: string[];
+  /** Total wall-clock budget across model failover chain (default 22s sync; pass 90s+ in background workers) */
+  totalBudgetMs?: number;
+  /** Max timeout per model attempt (default 10s primary / 7s fallback; pass 35s+ in background workers) */
+  attemptTimeoutMs?: number;
   images: { mimeType: string; base64Data: string }[];
   client?: GenerateContentClient;
 }): Promise<{ puzzles: DraftPuzzle[]; model: string }> {
@@ -434,19 +438,21 @@ Return strict JSON matching:
 
   let lastError: unknown;
   const startedAt = Date.now();
+  const totalBudgetMs = params.totalBudgetMs ?? TOTAL_GENERATION_BUDGET_MS;
 
   for (let i = 0; i < models.length; i++) {
     const model = models[i];
     const hasNextModel = i < models.length - 1;
     const elapsed = Date.now() - startedAt;
-    const remainingBudget = TOTAL_GENERATION_BUDGET_MS - elapsed;
+    const remainingBudget = totalBudgetMs - elapsed;
 
     if (i > 0 && remainingBudget < 2_500) {
       break;
     }
 
     const attemptCap =
-      i === 0 ? FAILOVER_ATTEMPT_TIMEOUT_MS : FALLBACK_ATTEMPT_TIMEOUT_MS;
+      params.attemptTimeoutMs ??
+      (i === 0 ? FAILOVER_ATTEMPT_TIMEOUT_MS : FALLBACK_ATTEMPT_TIMEOUT_MS);
     const attemptTimeoutMs = Math.max(
       3_000,
       Math.min(attemptCap, remainingBudget),
