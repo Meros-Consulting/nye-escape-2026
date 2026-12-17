@@ -181,6 +181,22 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
+    case "set_difficulty": {
+      const difficulty = String(body.difficulty || "");
+      if (
+        difficulty !== "family" &&
+        difficulty !== "party" &&
+        difficulty !== "enthusiast"
+      ) {
+        return NextResponse.json({ error: "Invalid difficulty" }, { status: 400 });
+      }
+      await supabase
+        .from("games")
+        .update({ difficulty })
+        .eq("id", game.id);
+      return NextResponse.json({ ok: true, difficulty });
+    }
+
     case "save_room_tasks": {
       const roomId = String(body.roomId || "");
       const tasks = (body.tasks as Array<Record<string, unknown>>) || [];
@@ -196,36 +212,105 @@ export async function POST(request: Request) {
       if (!room) {
         return NextResponse.json({ error: "Room not found in this escape" }, { status: 404 });
       }
-      const { error: delErr } = await supabase
+
+      const VALID_TASK_TYPES = new Set([
+        "text",
+        "digits",
+        "dial_lock",
+        "color_sequence",
+        "choice",
+        "sequence",
+        "photo_match",
+      ]);
+      const UUID_RE =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+      // Preserve existing UUIDs so live edits never orphan team_task_progress
+      const { data: existingRows } = await supabase
         .from("tasks")
-        .delete()
+        .select("id")
         .eq("room_id", roomId);
-      if (delErr) {
-        return NextResponse.json(
-          { error: `Could not update tasks: ${delErr.message}` },
-          { status: 500 },
-        );
+      const existingIds = new Set(
+        (existingRows ?? []).map((r) => String(r.id)),
+      );
+      const incomingPersistedIds = new Set(
+        tasks
+          .map((t) => (typeof t.id === "string" ? t.id : ""))
+          .filter((id) => UUID_RE.test(id) && existingIds.has(id)),
+      );
+
+      const idsToDelete = [...existingIds].filter(
+        (id) => !incomingPersistedIds.has(id),
+      );
+      if (idsToDelete.length > 0) {
+        const { error: delErr } = await supabase
+          .from("tasks")
+          .delete()
+          .in("id", idsToDelete)
+          .eq("room_id", roomId);
+        if (delErr) {
+          return NextResponse.json(
+            { error: `Could not remove deleted tasks: ${delErr.message}` },
+            { status: 500 },
+          );
+        }
       }
-      if (tasks.length > 0) {
-        const { error: insErr } = await supabase.from("tasks").insert(
-          tasks.map((t, idx) => ({
-            room_id: roomId,
-            sort_order: idx + 1,
-            status: t.status === "published" ? "published" : "draft",
-            title: String(t.title || `Task ${idx + 1}`),
-            prompt: String(t.prompt || ""),
-            input_type: t.inputType === "digits" ? "digits" : "text",
-            placeholder: String(t.placeholder || ""),
-            format_hint: String(t.formatHint || ""),
-            accepted_answers: t.acceptedAnswers ?? [],
-            answer_parts: t.answerParts ?? [],
-            hints: t.hints ?? [],
-            physical_dependencies: t.physicalDependencies ?? [],
-          })),
-        );
+
+      const toUpdate: Array<Record<string, unknown>> = [];
+      const toInsert: Array<Record<string, unknown>> = [];
+
+      tasks.forEach((t, idx) => {
+        const rawTaskType = typeof t.taskType === "string" ? t.taskType : "";
+        const resolvedTaskType = VALID_TASK_TYPES.has(rawTaskType)
+          ? rawTaskType
+          : t.inputType === "digits"
+            ? "digits"
+            : "text";
+        const row = {
+          room_id: roomId,
+          sort_order: idx + 1,
+          status: t.status === "published" ? "published" : "draft",
+          title: String(t.title || `Task ${idx + 1}`),
+          prompt: String(t.prompt || ""),
+          input_type:
+            resolvedTaskType === "digits" || resolvedTaskType === "dial_lock"
+              ? "digits"
+              : "text",
+          task_type: resolvedTaskType,
+          task_config: t.taskConfig ?? null,
+          media_clue: t.mediaClue ?? null,
+          placeholder: String(t.placeholder || ""),
+          format_hint: String(t.formatHint || ""),
+          accepted_answers: t.acceptedAnswers ?? [],
+          answer_parts: t.answerParts ?? [],
+          hints: t.hints ?? [],
+          physical_dependencies: t.physicalDependencies ?? [],
+        };
+
+        const id = typeof t.id === "string" ? t.id : "";
+        if (UUID_RE.test(id) && existingIds.has(id)) {
+          toUpdate.push({ id, ...row });
+        } else {
+          toInsert.push(row);
+        }
+      });
+
+      if (toUpdate.length > 0) {
+        const { error: updErr } = await supabase
+          .from("tasks")
+          .upsert(toUpdate, { onConflict: "id" });
+        if (updErr) {
+          return NextResponse.json(
+            { error: `Could not update tasks: ${updErr.message}` },
+            { status: 500 },
+          );
+        }
+      }
+      if (toInsert.length > 0) {
+        const { error: insErr } = await supabase.from("tasks").insert(toInsert);
         if (insErr) {
           return NextResponse.json(
-            { error: `Could not save tasks: ${insErr.message}` },
+            { error: `Could not save new tasks: ${insErr.message}` },
             { status: 500 },
           );
         }

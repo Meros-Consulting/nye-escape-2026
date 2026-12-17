@@ -39,6 +39,7 @@ export async function GET(request: Request) {
         title: NYE_GAME_CONFIG.title,
         status: "live",
         defaultStoryId: DEFAULT_STORY_ID,
+        difficulty: "party",
         broadcast: null,
         endAt: null,
         archivedAt: null,
@@ -138,6 +139,9 @@ export async function GET(request: Request) {
         title: t.title,
         prompt: t.prompt,
         inputType: t.input_type,
+        taskType: t.task_type || t.input_type || "text",
+        taskConfig: t.task_config ?? null,
+        mediaClue: t.media_clue ?? null,
         placeholder: t.placeholder || "",
         formatHint: t.format_hint || "",
         acceptedAnswers: t.accepted_answers || [],
@@ -186,6 +190,12 @@ export async function GET(request: Request) {
       defaultStoryId: isValidStoryArcId(game.default_story_id)
         ? game.default_story_id
         : DEFAULT_STORY_ID,
+      difficulty:
+        game.difficulty === "family" ||
+        game.difficulty === "party" ||
+        game.difficulty === "enthusiast"
+          ? game.difficulty
+          : "party",
       broadcast: game.broadcast,
       endAt: game.end_at,
       archivedAt: game.archived_at ?? null,

@@ -318,6 +318,7 @@ export default function HostGameConsolePage({
               roomName: activeRoom.name,
               roomSubtitle: activeRoom.subtitle,
               hostNotes,
+              storyId: overview?.game.defaultStoryId,
               images: localPhotos.map((p) => ({
                 mimeType: p.mimeType,
                 base64Data: p.base64Data,
@@ -377,6 +378,9 @@ export default function HostGameConsolePage({
           title: p.title,
           prompt: p.prompt,
           inputType: p.inputType,
+          taskType: p.taskType ?? p.inputType,
+          taskConfig: p.taskConfig ?? null,
+          mediaClue: p.mediaClue ?? null,
           placeholder: p.placeholder || "",
           formatHint: p.formatHint || "",
           acceptedAnswers: p.acceptedAnswers,

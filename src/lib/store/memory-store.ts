@@ -4,6 +4,7 @@ import { isDemoAnswerHintsEnabled, pickDemoAnswerHint } from "@/lib/demo-hints";
 import {
   generateTeamCode,
   isAnswerCorrect,
+  isNearMissTypo,
   scoreAnswerParts,
 } from "@/lib/normalize";
 import { pickNextRoom, pickStartingRoom } from "@/lib/routing";
@@ -213,12 +214,25 @@ export class MemoryGameStore implements GameStore {
           .map((t) => {
             const prog = team.progress[t.id];
             const hintsRevealed = prog?.hintsRevealed ?? 0;
+            const safeConfig = t.taskConfig
+              ? (() => {
+                  const {
+                    photoTargetDescription: _secretDesc,
+                    referencePhotoUrl: _secretRef,
+                    ...pub
+                  } = t.taskConfig;
+                  return pub;
+                })()
+              : null;
             return {
               id: t.id,
               sortOrder: t.sortOrder,
               title: t.title,
               prompt: t.prompt,
               inputType: t.inputType,
+              taskType: t.taskType ?? t.inputType,
+              taskConfig: safeConfig,
+              mediaClue: t.mediaClue ?? null,
               placeholder: t.placeholder,
               formatHint: t.formatHint,
               totalHints: t.hints.length,
@@ -413,11 +427,16 @@ export class MemoryGameStore implements GameStore {
       return { correct: true, alreadySolved: false, roomEscaped: false };
     }
 
-    // Wrong guess: deterministic partial feedback + 5-wrong-in-60s cooldown
+    // Wrong guess: deterministic partial feedback + 1-letter typo check + 5-wrong-in-60s cooldown
     const partial = scoreAnswerParts(
       guess,
       task.acceptedAnswers,
       task.answerParts,
+      task.inputType,
+    );
+    const nearMissTypo = isNearMissTypo(
+      guess,
+      task.acceptedAnswers,
       task.inputType,
     );
 
@@ -435,6 +454,7 @@ export class MemoryGameStore implements GameStore {
       correct: false,
       partsCorrect: partial.partsCorrect,
       partsTotal: partial.partsTotal,
+      nearMissTypo,
       cooldownUntil: cooldownUntilMs
         ? new Date(cooldownUntilMs).toISOString()
         : null,

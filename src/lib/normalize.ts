@@ -21,6 +21,78 @@ export function isAnswerCorrect(
   );
 }
 
+/**
+ * Computes Levenshtein edit distance between two normalized strings.
+ */
+export function levenshteinDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  if (a.length === 0) return b.length;
+  if (b.length === 0) return a.length;
+
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  let curr = new Array<number>(b.length + 1);
+
+  for (let i = 1; i <= a.length; i++) {
+    curr[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(
+        prev[j] + 1,
+        curr[j - 1] + 1,
+        prev[j - 1] + cost,
+      );
+    }
+    [prev, curr] = [curr, prev];
+  }
+  return prev[b.length];
+}
+
+/**
+ * Returns true if the guess is a 1-character typo on a non-digit answer of >= 6 chars.
+ */
+export function isNearMissTypo(
+  guess: string,
+  acceptedAnswers: readonly string[],
+  inputType: "text" | "digits" = "text",
+): boolean {
+  if (inputType === "digits") return false;
+  const normGuess = normalizeAnswer(guess);
+  if (normGuess.length < 5) return false;
+  return acceptedAnswers.some((accepted) => {
+    const normAcc = normalizeAnswer(accepted);
+    if (normAcc.length < 6) return false;
+    return levenshteinDistance(normGuess, normAcc) === 1;
+  });
+}
+
+/**
+ * Expands a normalized [ymin, xmin, ymax, xmax] (0..1000) crop box as hints are revealed,
+ * turning Evidence Photo Crops into progressive visual zoom-out hints.
+ */
+export function expandCropBoxForHints(
+  box: readonly [number, number, number, number],
+  hintsRevealed: number,
+): [number, number, number, number] {
+  const [ymin, xmin, ymax, xmax] = box;
+  const clampedLevel = Math.max(0, Math.min(3, Math.floor(hintsRevealed)));
+  if (clampedLevel === 0) {
+    return [
+      Math.max(0, Math.min(950, ymin)),
+      Math.max(0, Math.min(950, xmin)),
+      Math.max(50, Math.min(1000, ymax)),
+      Math.max(50, Math.min(1000, xmax)),
+    ];
+  }
+  // Each hint expands padding outward by +140 units (14% of image) on each side
+  const pad = clampedLevel * 140;
+  return [
+    Math.max(0, ymin - pad),
+    Math.max(0, xmin - pad),
+    Math.min(1000, ymax + pad),
+    Math.min(1000, xmax + pad),
+  ];
+}
+
 export interface PartialMatchScore {
   partsCorrect: number;
   partsTotal: number;

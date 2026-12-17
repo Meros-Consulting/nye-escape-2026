@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Camera,
   Check,
+  Expand,
   ImagePlus,
   Loader2,
   Plus,
@@ -12,14 +13,44 @@ import {
   Save,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import { resizeRoomPhoto, type ResizedPhoto } from "@/lib/image-resize";
 import { PHOTO_NOTE_CHIPS } from "@/lib/room-build";
-import type { SeedRoom, SeedTask } from "@/types/game";
+import type {
+  SeedRoom,
+  SeedTask,
+  StoryArcId,
+  TaskDifficulty,
+  TaskType,
+} from "@/types/game";
+
+const DIFFICULTY_OPTIONS: Array<{
+  id: TaskDifficulty;
+  label: string;
+  desc: string;
+}> = [
+  { id: "family", label: "Family / Kids", desc: "Bright, direct & playful (8+)" },
+  { id: "party", label: "Party Casual", desc: "Brisk 2–4 min social clues" },
+  { id: "enthusiast", label: "Enthusiasts", desc: "Cleverer multi-object links" },
+];
+
+const TASK_TYPE_LABELS: Record<TaskType, string> = {
+  text: "Word / Cipher",
+  digits: "Number Code",
+  dial_lock: "Tumbler Dial",
+  color_sequence: "Color Pad",
+  choice: "Choice Cards",
+  sequence: "Order Sorter",
+  photo_match: "Camera Hunt",
+};
 
 interface StepPhotoCaptureProps {
   mode: "supabase" | "solo-demo";
   geminiModel: string;
+  storyId?: StoryArcId;
+  difficulty: TaskDifficulty;
+  onDifficultyChange: (next: TaskDifficulty) => void;
   rooms: SeedRoom[];
   activeRoomSlug: string;
   onSelectRoom: (slug: string) => void;
@@ -33,6 +64,9 @@ interface StepPhotoCaptureProps {
 export function StepPhotoCapture({
   mode,
   geminiModel,
+  storyId,
+  difficulty,
+  onDifficultyChange,
   rooms,
   activeRoomSlug,
   onSelectRoom,
@@ -48,6 +82,8 @@ export function StepPhotoCapture({
   const [notesByRoom, setNotesByRoom] = useState<Record<string, string>>({});
   const [photoBusy, setPhotoBusy] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
+  const [swappingTaskId, setSwappingTaskId] = useState<string | null>(null);
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [aiStage, setAiStage] = useState("");
   const [dirtyRoomSlugs, setDirtyRoomSlugs] = useState<Record<string, boolean>>({});
   const [savingTasks, setSavingTasks] = useState(false);
@@ -138,6 +174,17 @@ export function StepPhotoCapture({
 
   const handleDeleteStoredPhoto = async (photoUrl: string) => {
     if (photoBusy) return;
+    const usedByTasks = activeRoom.tasks.filter(
+      (t) => t.mediaClue?.photoUrl === photoUrl,
+    );
+    if (
+      usedByTasks.length > 0 &&
+      !window.confirm(
+        `This photo is used as an Evidence Crop clue by "${usedByTasks[0].title}". Delete it anyway?`,
+      )
+    ) {
+      return;
+    }
     onError(null);
     setPhotoBusy(true);
     try {
@@ -186,6 +233,9 @@ export function StepPhotoCapture({
               roomName: activeRoom.name,
               roomSubtitle: activeRoom.subtitle,
               hostNotes,
+              storyId,
+              difficulty,
+              mode: "replace_all",
               autoSave: true,
               photoUrls: storedPhotoUrls,
             }
@@ -193,6 +243,9 @@ export function StepPhotoCapture({
               roomName: activeRoom.name,
               roomSubtitle: activeRoom.subtitle,
               hostNotes,
+              storyId,
+              difficulty,
+              mode: "replace_all",
               images: localPhotos.map((p) => ({
                 mimeType: p.mimeType,
                 base64Data: p.base64Data,
@@ -250,6 +303,9 @@ export function StepPhotoCapture({
           title: p.title,
           prompt: p.prompt,
           inputType: p.inputType,
+          taskType: p.taskType ?? p.inputType,
+          taskConfig: p.taskConfig ?? null,
+          mediaClue: p.mediaClue ?? null,
           placeholder: p.placeholder || "",
           formatHint: p.formatHint || "",
           acceptedAnswers: p.acceptedAnswers,
@@ -279,6 +335,93 @@ export function StepPhotoCapture({
       window.clearTimeout(stageTimer);
       setAiBusy(false);
       setAiStage("");
+    }
+  };
+
+  const handleSwapSingleTask = async (task: SeedTask) => {
+    if (totalPhotoCount === 0 || aiBusy || swappingTaskId) return;
+    setSwappingTaskId(task.id);
+    onError(null);
+    onNotice(null);
+    try {
+      const payload =
+        mode === "supabase"
+          ? {
+              roomId: activeRoom.id,
+              roomName: activeRoom.name,
+              roomSubtitle: activeRoom.subtitle,
+              hostNotes,
+              storyId,
+              difficulty,
+              mode: "replace_one",
+              replaceTaskId: task.id,
+              existingTitles: activeRoom.tasks
+                .filter((t) => t.id !== task.id)
+                .map((t) => t.title),
+              autoSave: true,
+              photoUrls: storedPhotoUrls,
+            }
+          : {
+              roomName: activeRoom.name,
+              roomSubtitle: activeRoom.subtitle,
+              hostNotes,
+              storyId,
+              difficulty,
+              mode: "replace_one",
+              existingTitles: activeRoom.tasks
+                .filter((t) => t.id !== task.id)
+                .map((t) => t.title),
+              images: localPhotos.map((p) => ({
+                mimeType: p.mimeType,
+                base64Data: p.base64Data,
+              })),
+            };
+
+      const res = await fetch("/api/ai/generate-puzzles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        savedToDb?: boolean;
+        puzzles?: Array<
+          Omit<SeedTask, "id" | "roomSlug" | "sortOrder" | "status"> & {
+            needsCountVerification?: boolean;
+          }
+        >;
+        error?: string;
+      };
+      if (!res.ok || !data.puzzles?.[0]) {
+        onError(data.error || "Could not swap clue with AI.");
+        return;
+      }
+      if (data.savedToDb) {
+        await onReloadOverview();
+        onNotice(`Swapped "${task.title}" with a fresh AI clue.`);
+      } else {
+        const p = data.puzzles[0];
+        updateTask(task.id, {
+          title: p.title,
+          prompt: p.prompt,
+          inputType: p.inputType,
+          taskType: p.taskType ?? p.inputType,
+          taskConfig: p.taskConfig ?? null,
+          mediaClue: p.mediaClue ?? null,
+          placeholder: p.placeholder || "",
+          formatHint: p.formatHint || "",
+          acceptedAnswers: p.acceptedAnswers,
+          answerParts: p.answerParts,
+          hints: p.hints,
+          physicalDependencies: p.needsCountVerification
+            ? ["Verify exact count in room", ...p.physicalDependencies]
+            : p.physicalDependencies,
+        });
+        onNotice(`Swapped "${task.title}" with a fresh AI clue.`);
+      }
+    } catch {
+      onError("Network error while swapping clue.");
+    } finally {
+      setSwappingTaskId(null);
     }
   };
 
@@ -480,8 +623,17 @@ export function StepPhotoCapture({
                 <img
                   src={url}
                   alt={`${activeRoom.name} photo ${idx + 1}`}
-                  className="h-full w-full object-cover"
+                  onClick={() => setLightboxUrl(url)}
+                  className="h-full w-full cursor-zoom-in object-cover"
                 />
+                <button
+                  type="button"
+                  onClick={() => setLightboxUrl(url)}
+                  aria-label="Zoom photo"
+                  className="absolute bottom-1 left-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black"
+                >
+                  <Expand className="h-3 w-3" />
+                </button>
                 <button
                   type="button"
                   disabled={photoBusy}
@@ -507,7 +659,8 @@ export function StepPhotoCapture({
                 <img
                   src={p.previewUrl}
                   alt={p.name}
-                  className="h-full w-full object-cover"
+                  onClick={() => setLightboxUrl(p.previewUrl)}
+                  className="h-full w-full cursor-zoom-in object-cover"
                 />
                 <button
                   type="button"
@@ -556,6 +709,35 @@ export function StepPhotoCapture({
                 + {chip}
               </button>
             ))}
+          </div>
+        </div>
+
+        {/* Difficulty Selector */}
+        <div className="mb-4">
+          <div className="mb-1.5 text-[11px] font-semibold text-[#98A2B3]">
+            Puzzle difficulty &amp; vibe:
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {DIFFICULTY_OPTIONS.map((opt) => {
+              const selected = difficulty === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onDifficultyChange(opt.id)}
+                  className={`rounded-xl border px-3 py-2 text-left transition ${
+                    selected
+                      ? "border-[#E5B85B]/60 bg-[#E5B85B]/12 text-[#F5F7FA]"
+                      : "border-white/10 bg-[#0C0E13] text-[#98A2B3] hover:border-white/25"
+                  }`}
+                >
+                  <div className="text-xs font-bold">{opt.label}</div>
+                  <div className="mt-0.5 text-[10px] text-[#98A2B3]">
+                    {opt.desc}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -656,14 +838,38 @@ export function StepPhotoCapture({
                       className="h-8 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 text-sm font-bold text-[#F5F7FA] hover:border-white/10 focus:border-[#E5B85B] focus:bg-[#141821] focus:outline-none"
                     />
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => deleteTask(task.id)}
-                    aria-label="Delete clue"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#98A2B3] hover:bg-white/5 hover:text-[#FCA5A5]"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="rounded-full border border-[#E5B85B]/30 bg-[#E5B85B]/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#E5B85B]">
+                      {TASK_TYPE_LABELS[task.taskType ?? task.inputType ?? "text"]}
+                    </span>
+                    {task.mediaClue && (
+                      <span className="rounded-full border border-[#34D399]/30 bg-[#34D399]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#34D399]">
+                        Photo Crop
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      disabled={totalPhotoCount === 0 || aiBusy || Boolean(swappingTaskId)}
+                      onClick={() => void handleSwapSingleTask(task)}
+                      title="Swap this single clue with a fresh AI idea"
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/10 bg-[#1B202C] px-2 text-[11px] font-semibold text-[#98A2B3] hover:border-[#E5B85B]/40 hover:text-white disabled:opacity-40"
+                    >
+                      {swappingTaskId === task.id ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3 w-3" />
+                      )}
+                      Swap
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteTask(task.id)}
+                      aria-label="Delete clue"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#98A2B3] hover:bg-white/5 hover:text-[#FCA5A5]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 <textarea
@@ -714,6 +920,36 @@ export function StepPhotoCapture({
           </div>
         )}
       </section>
+      {/* Tap-to-Zoom Photo Lightbox */}
+      {lightboxUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Room photo preview"
+          onClick={() => setLightboxUrl(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-h-[88vh] max-w-3xl overflow-hidden rounded-2xl border border-white/15 bg-[#0C0E13] shadow-2xl"
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxUrl(null)}
+              aria-label="Close photo preview"
+              className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/75 text-white hover:bg-black"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={lightboxUrl}
+              alt="Full-size room photo"
+              className="max-h-[85vh] w-auto object-contain"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

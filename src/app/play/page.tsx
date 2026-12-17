@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowRight,
   BookOpen,
   Check,
   Eye,
@@ -20,6 +19,7 @@ import { RoomGate } from "@/components/player/RoomGate";
 import { SoundToggle } from "@/components/player/SoundToggle";
 import { StoryCutsceneModal } from "@/components/player/StoryCutsceneModal";
 import { StoryRewardIcon } from "@/components/player/StoryRewardIcon";
+import { TaskInteractiveRenderer } from "@/components/player/tasks/TaskInteractiveRenderer";
 import { playSound, unlockAudio } from "@/lib/audio";
 import { triggerHaptic } from "@/lib/haptics";
 import { loadPlayerSession } from "@/lib/session";
@@ -38,7 +38,12 @@ import {
   stripArBroadcastPrefix,
   type ArMode,
 } from "@/types/ar";
-import type { PlayerSession, StoryRewardItem, TeamPlayState } from "@/types/game";
+import type {
+  PlayerSession,
+  StoryRewardItem,
+  SubmitAnswerResult,
+  TeamPlayState,
+} from "@/types/game";
 
 interface CutsceneState {
   open: boolean;
@@ -208,9 +213,41 @@ export default function PlayPage() {
     return res;
   };
 
-  const handleSubmitAnswer = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!session || !state || !activeTask || !guess.trim() || submitting) {
+  const applySolvedResult = async (res: SubmitAnswerResult) => {
+    if (!session || !state) return;
+    const tasksCountBeforeEscape = state.tasks.length;
+    const roomSlugBeforeEscape = state.currentRoom?.slug ?? null;
+    const roomNameBeforeEscape = state.currentRoom?.name ?? "Room";
+    const roomsClearedBeforeEscape = state.roomsCleared;
+
+    setGuess("");
+    setFeedback(null);
+    setRecentWrongGuesses([]);
+    setAiNudge(null);
+    triggerHaptic("success");
+
+    if (res.roomEscaped) {
+      playSound(res.gameFinished ? "gameComplete" : "roomEscaped");
+      setCutscene({
+        open: true,
+        gameFinished: Boolean(res.gameFinished),
+        escapedRoomSlug: res.escapedRoomSlug ?? roomSlugBeforeEscape,
+        escapedRoomName: res.escapedRoomName || roomNameBeforeEscape,
+        roomsCleared: roomsClearedBeforeEscape + 1,
+        totalRooms: state.totalRooms,
+        tasksSolvedInRoom: tasksCountBeforeEscape,
+        nextRoomSlug: res.nextRoomSlug ?? null,
+        nextRoomName: res.nextRoomName ?? null,
+        nextRoomSubtitle: res.nextRoomSubtitle ?? null,
+      });
+    } else {
+      playSound("taskSolved");
+    }
+    await refreshState(session);
+  };
+
+  const handleSubmitAnswerValue = async (rawValue: string) => {
+    if (!session || !state || !activeTask || !rawValue.trim() || submitting) {
       return;
     }
     if (cooldownLeft > 0) return;
@@ -219,49 +256,25 @@ export default function PlayPage() {
     setSubmitting(true);
     setFeedback(null);
 
-    const tasksCountBeforeEscape = state.tasks.length;
-    const roomSlugBeforeEscape = state.currentRoom?.slug ?? null;
-    const roomNameBeforeEscape = state.currentRoom?.name ?? "Room";
-    const roomsClearedBeforeEscape = state.roomsCleared;
-
     try {
       const store = getGameStore();
-      const res = await store.submitAnswer(session, activeTask.id, guess);
+      const res = await store.submitAnswer(session, activeTask.id, rawValue);
 
       if (res.correct) {
-        setGuess("");
-        setFeedback(null);
-        setRecentWrongGuesses([]);
-        setAiNudge(null);
-        triggerHaptic("success");
-
-        if (res.roomEscaped) {
-          playSound(res.gameFinished ? "gameComplete" : "roomEscaped");
-          setCutscene({
-            open: true,
-            gameFinished: Boolean(res.gameFinished),
-            escapedRoomSlug: res.escapedRoomSlug ?? roomSlugBeforeEscape,
-            escapedRoomName: res.escapedRoomName || roomNameBeforeEscape,
-            roomsCleared: roomsClearedBeforeEscape + 1,
-            totalRooms: state.totalRooms,
-            tasksSolvedInRoom: tasksCountBeforeEscape,
-            nextRoomSlug: res.nextRoomSlug ?? null,
-            nextRoomName: res.nextRoomName ?? null,
-            nextRoomSubtitle: res.nextRoomSubtitle ?? null,
-          });
-        } else {
-          playSound("taskSolved");
-        }
-        await refreshState(session);
+        await applySolvedResult(res);
       } else {
         playSound("wrong");
         triggerHaptic("error");
         setShake(true);
-        setRecentWrongGuesses((prev) => [...prev.slice(-4), guess.trim()]);
+        setRecentWrongGuesses((prev) => [...prev.slice(-4), rawValue.trim()]);
         window.setTimeout(() => setShake(false), 380);
 
         if (res.cooldownUntil) {
           setFeedback("Take a quick breath — try again in a few seconds.");
+        } else if (res.nearMissTypo) {
+          setFeedback(
+            "So close! Check your spelling — you're just 1 letter off.",
+          );
         } else if (
           res.partsTotal &&
           res.partsTotal > 0 &&
@@ -284,6 +297,29 @@ export default function PlayPage() {
       );
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handlePhotoVerifiedSolve = async (
+    solveResult: SubmitAnswerResult | null,
+  ) => {
+    if (!session || !activeTask) return;
+    unlockAudio();
+    if (solveResult?.correct) {
+      await applySolvedResult(solveResult);
+      return;
+    }
+    // Solo/Demo fallback: mark solved in local memory store
+    const store = getGameStore();
+    const res = await store.submitAnswer(
+      session,
+      activeTask.id,
+      "PHOTO_VERIFIED",
+    );
+    if (res.correct) {
+      await applySolvedResult(res);
+    } else {
+      await refreshState(session);
     }
   };
 
@@ -332,10 +368,11 @@ export default function PlayPage() {
   const handleInviteShare = async () => {
     if (!state) return;
     const url = `${window.location.origin}/join?code=${state.teamCode}`;
-    const text = `Join ${state.teamName} in NYE Escape 2026! Team code: ${state.teamCode}`;
+    const title = state.gameTitle || "House Escape Room";
+    const text = `Join ${state.teamName} in ${title}! Team code: ${state.teamCode}`;
     if (typeof navigator !== "undefined" && navigator.share) {
       try {
-        await navigator.share({ title: "NYE Escape 2026", text, url });
+        await navigator.share({ title, text, url });
         return;
       } catch {
         // user cancelled or unsupported — fall back to copy
@@ -671,69 +708,22 @@ export default function PlayPage() {
                   </div>
                 )}
 
-                <form
-                  onSubmit={handleSubmitAnswer}
-                  className="flex flex-col gap-3"
-                >
-                  <label
-                    htmlFor="answer-input"
-                    className="text-xs font-semibold uppercase tracking-wider text-[#98A2B3]"
-                  >
-                    Your Answer
-                  </label>
-                  <input
-                    id="answer-input"
-                    type="text"
-                    inputMode={
-                      activeTask.inputType === "digits" ? "numeric" : "text"
-                    }
-                    autoCapitalize="characters"
-                    autoComplete="off"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    value={guess}
-                    onChange={(e) => {
-                      const val =
-                        activeTask.inputType === "digits"
-                          ? e.target.value.replace(/[^0-9]/g, "")
-                          : e.target.value.toUpperCase();
-                      setGuess(val);
-                    }}
-                    placeholder={
-                      activeTask.demoAnswerHint
-                        ? `Hint: ${activeTask.demoAnswerHint}`
-                        : activeTask.placeholder || "Type your answer"
-                    }
-                    className={`font-mono-tabular h-[58px] w-full rounded-2xl border bg-[#1B202C] px-4 text-lg font-semibold tracking-wider text-[#F5F7FA] placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:text-[#667085] focus:outline-none focus:ring-4 ${
-                      shake
-                        ? "animate-shake border-[#F87171]/70 focus:ring-[#F87171]/20"
-                        : "border-[#E5B85B]/40 focus:border-[#E5B85B] focus:ring-[#E5B85B]/15"
-                    }`}
-                  />
-
-                  <div
-                    role="status"
-                    aria-live="polite"
-                    className="min-h-[20px] text-xs font-medium text-[#FCA5A5]"
-                  >
-                    {feedback}
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={!guess.trim() || submitting || cooldownLeft > 0}
-                    className="btn-gold flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl text-base font-bold transition"
-                  >
-                    {cooldownLeft > 0
-                      ? `Try again in ${cooldownLeft}s`
-                      : submitting
-                        ? "Checking..."
-                        : "Submit Answer"}
-                    {cooldownLeft === 0 && !submitting && (
-                      <ArrowRight className="h-5 w-5" />
-                    )}
-                  </button>
-                </form>
+                <TaskInteractiveRenderer
+                  task={activeTask}
+                  teamId={session.teamId}
+                  deviceId={session.deviceId}
+                  storyId={state.storyId}
+                  roomName={state.currentRoom?.name ?? "Current Room"}
+                  theme={activeStory.theme}
+                  guess={guess}
+                  onGuessChange={setGuess}
+                  submitting={submitting}
+                  cooldownLeft={cooldownLeft}
+                  shake={shake}
+                  feedback={feedback}
+                  onSubmitAnswerValue={handleSubmitAnswerValue}
+                  onPhotoVerifiedSolve={handlePhotoVerifiedSolve}
+                />
               </section>
 
               {/* Calm Hint Row (No Stressful Timer) */}

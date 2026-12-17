@@ -1,8 +1,15 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { isValidStoryArcId } from "@/data/stories";
 import { canHostAccessGame, getAuthenticatedHost } from "@/lib/host-auth";
-import { generateRoomPuzzlesFromPhotos } from "@/lib/gemini";
+import { generateRoomPuzzlesFromPhotos, type DraftPuzzle } from "@/lib/gemini";
 import { getSupabaseServiceClient } from "@/lib/supabase/server";
+import type {
+  StoryArcId,
+  TaskConfig,
+  TaskDifficulty,
+  TaskMediaClue,
+} from "@/types/game";
 
 const InlineImageSchema = z.object({
   mimeType: z.string().regex(/^image\/(jpeg|png|webp)$/),
@@ -15,6 +22,12 @@ const RequestSchema = z
     roomName: z.string().min(1),
     roomSubtitle: z.string().nullable().optional(),
     hostNotes: z.string().max(600).optional(),
+    storyId: z.string().optional(),
+    difficulty: z.enum(["family", "party", "enthusiast"]).optional(),
+    mode: z.enum(["replace_all", "replace_one", "append"]).optional().default("replace_all"),
+    replaceTaskId: z.string().min(1).optional(),
+    steerNote: z.string().max(300).optional(),
+    existingTitles: z.array(z.string().max(120)).max(12).optional(),
     autoSave: z.boolean().optional(),
     images: z.array(InlineImageSchema).max(6).optional(),
     photoUrls: z.array(z.string().url()).max(6).optional(),
@@ -22,7 +35,8 @@ const RequestSchema = z
   .refine(
     (d) =>
       (d.images && d.images.length > 0) ||
-      (d.photoUrls && d.photoUrls.length > 0),
+      (d.photoUrls && d.photoUrls.length > 0) ||
+      Boolean(d.roomId),
     { message: "Please attach or store 1–6 JPEG/PNG/WebP photos." },
   );
 
@@ -62,6 +76,71 @@ async function fetchStoredPhotoAsInline(
   };
 }
 
+function hydrateDraftPuzzle(
+  p: DraftPuzzle,
+  photoUrls: string[],
+): {
+  title: string;
+  prompt: string;
+  inputType: "text" | "digits";
+  taskType: DraftPuzzle["taskType"];
+  taskConfig: TaskConfig | null;
+  mediaClue: TaskMediaClue | null;
+  placeholder: string;
+  formatHint: string;
+  acceptedAnswers: string[];
+  answerParts: string[][];
+  hints: DraftPuzzle["hints"];
+  physicalDependencies: string[];
+  needsCountVerification: boolean;
+} {
+  let mediaClue: TaskMediaClue | null = null;
+  if (p.mediaClueDraft && photoUrls.length > 0) {
+    const idx = Math.min(
+      Math.max(0, p.mediaClueDraft.photoIndex),
+      photoUrls.length - 1,
+    );
+    const url = photoUrls[idx];
+    if (url) {
+      mediaClue = {
+        photoUrl: url,
+        box: p.mediaClueDraft.box,
+        filter: p.mediaClueDraft.filter ?? "evidence",
+        caption: p.mediaClueDraft.caption,
+      };
+    }
+  }
+
+  let taskConfig: TaskConfig | null = null;
+  if (p.taskConfig) {
+    const { referencePhotoIndex, ...rest } = p.taskConfig;
+    const refUrl =
+      typeof referencePhotoIndex === "number" && photoUrls.length > 0
+        ? photoUrls[Math.min(Math.max(0, referencePhotoIndex), photoUrls.length - 1)]
+        : undefined;
+    taskConfig = {
+      ...rest,
+      ...(refUrl ? { referencePhotoUrl: refUrl } : {}),
+    };
+  }
+
+  return {
+    title: p.title,
+    prompt: p.prompt,
+    inputType: p.inputType,
+    taskType: p.taskType,
+    taskConfig,
+    mediaClue,
+    placeholder: p.placeholder || "",
+    formatHint: p.formatHint || "",
+    acceptedAnswers: p.acceptedAnswers ?? [],
+    answerParts: p.answerParts ?? [],
+    hints: p.hints ?? [],
+    physicalDependencies: p.physicalDependencies ?? [],
+    needsCountVerification: Boolean(p.needsCountVerification),
+  };
+}
+
 export async function POST(request: Request) {
   const auth = await getAuthenticatedHost();
   if (auth.status === "unauthenticated") {
@@ -89,10 +168,17 @@ export async function POST(request: Request) {
 
   try {
     const supabase = getSupabaseServiceClient();
+    let resolvedPhotoUrls = parsedBody.photoUrls ?? [];
+    let resolvedStoryId: StoryArcId | undefined =
+      parsedBody.storyId && isValidStoryArcId(parsedBody.storyId)
+        ? parsedBody.storyId
+        : undefined;
+    let resolvedDifficulty: TaskDifficulty = parsedBody.difficulty ?? "party";
+
     if (supabase && parsedBody.roomId) {
       const { data: roomRow } = await supabase
         .from("rooms")
-        .select("id, game_id")
+        .select("id, game_id, photo_urls")
         .eq("id", parsedBody.roomId)
         .maybeSingle();
       if (!roomRow) {
@@ -100,64 +186,166 @@ export async function POST(request: Request) {
       }
       const { data: parentGame } = await supabase
         .from("games")
-        .select("owner_id")
+        .select("owner_id, default_story_id, difficulty")
         .eq("id", roomRow.game_id)
         .maybeSingle();
       if (!canHostAccessGame(auth.host, parentGame?.owner_id)) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
+
+      if (resolvedPhotoUrls.length === 0 && Array.isArray(roomRow.photo_urls)) {
+        resolvedPhotoUrls = (roomRow.photo_urls as unknown[]).filter(
+          (u): u is string => typeof u === "string",
+        );
+      }
+      if (!resolvedStoryId && isValidStoryArcId(parentGame?.default_story_id)) {
+        resolvedStoryId = parentGame.default_story_id;
+      }
+      if (
+        !parsedBody.difficulty &&
+        (parentGame?.difficulty === "family" ||
+          parentGame?.difficulty === "party" ||
+          parentGame?.difficulty === "enthusiast")
+      ) {
+        resolvedDifficulty = parentGame.difficulty;
+      }
     }
 
     const resolvedImages = parsedBody.images?.length
       ? parsedBody.images
-      : await Promise.all(
-          (parsedBody.photoUrls ?? []).map(fetchStoredPhotoAsInline),
-        );
+      : await Promise.all(resolvedPhotoUrls.map(fetchStoredPhotoAsInline));
 
-    const { puzzles, model } = await generateRoomPuzzlesFromPhotos({
+    if (resolvedImages.length === 0) {
+      return NextResponse.json(
+        { error: "Please upload at least 1 room photo before generating clues." },
+        { status: 400 },
+      );
+    }
+
+    const isSingleMode =
+      parsedBody.mode === "replace_one" || parsedBody.mode === "append";
+
+    const { puzzles: rawPuzzles, model } = await generateRoomPuzzlesFromPhotos({
       roomName: parsedBody.roomName,
       roomSubtitle: parsedBody.roomSubtitle,
       hostNotes: parsedBody.hostNotes,
+      storyId: resolvedStoryId,
+      difficulty: resolvedDifficulty,
+      count: isSingleMode ? 1 : 4,
+      steerNote: parsedBody.steerNote,
+      existingTitles: parsedBody.existingTitles,
       images: resolvedImages,
     });
 
+    const hydrated = rawPuzzles.map((p) =>
+      hydrateDraftPuzzle(p, resolvedPhotoUrls),
+    );
+
     let savedToDb = false;
     if (supabase && parsedBody.roomId && parsedBody.autoSave !== false) {
-      const { error: delErr } = await supabase
-        .from("tasks")
-        .delete()
-        .eq("room_id", parsedBody.roomId);
-      if (delErr) {
-        throw new Error(`Generated puzzles, but failed to clear old tasks: ${delErr.message}`);
-      }
+      if (parsedBody.mode === "replace_one" && parsedBody.replaceTaskId && hydrated[0]) {
+        const p = hydrated[0];
+        const { error: updErr } = await supabase
+          .from("tasks")
+          .update({
+            status: "draft",
+            title: p.title,
+            prompt: p.prompt,
+            input_type: p.inputType,
+            task_type: p.taskType,
+            task_config: p.taskConfig,
+            media_clue: p.mediaClue,
+            placeholder: p.placeholder,
+            format_hint: p.formatHint,
+            accepted_answers: p.acceptedAnswers,
+            answer_parts: p.answerParts,
+            hints: p.hints,
+            physical_dependencies: p.needsCountVerification
+              ? ["⚠ Verify exact count in room", ...p.physicalDependencies]
+              : p.physicalDependencies,
+          })
+          .eq("id", parsedBody.replaceTaskId)
+          .eq("room_id", parsedBody.roomId);
 
-      const { error: insErr } = await supabase.from("tasks").insert(
-        puzzles.map((p, idx) => ({
+        if (updErr) {
+          throw new Error(`Generated clue, but failed to update task: ${updErr.message}`);
+        }
+        savedToDb = true;
+      } else if (parsedBody.mode === "append" && hydrated[0]) {
+        const { data: existing } = await supabase
+          .from("tasks")
+          .select("sort_order")
+          .eq("room_id", parsedBody.roomId);
+        const nextOrder =
+          Math.max(0, ...(existing ?? []).map((r) => Number(r.sort_order) || 0)) + 1;
+        const p = hydrated[0];
+        const { error: insErr } = await supabase.from("tasks").insert({
           room_id: parsedBody.roomId,
-          sort_order: idx + 1,
+          sort_order: nextOrder,
           status: "draft",
           title: p.title,
           prompt: p.prompt,
-          input_type: p.inputType === "digits" ? "digits" : "text",
-          placeholder: p.placeholder || "",
-          format_hint: p.formatHint || "",
-          accepted_answers: p.acceptedAnswers ?? [],
-          answer_parts: p.answerParts ?? [],
-          hints: p.hints ?? [],
+          input_type: p.inputType,
+          task_type: p.taskType,
+          task_config: p.taskConfig,
+          media_clue: p.mediaClue,
+          placeholder: p.placeholder,
+          format_hint: p.formatHint,
+          accepted_answers: p.acceptedAnswers,
+          answer_parts: p.answerParts,
+          hints: p.hints,
           physical_dependencies: p.needsCountVerification
-            ? ["⚠ Verify exact count in room", ...(p.physicalDependencies ?? [])]
-            : p.physicalDependencies ?? [],
-        })),
-      );
-      if (insErr) {
-        throw new Error(`Generated puzzles, but failed to save drafts: ${insErr.message}`);
+            ? ["⚠ Verify exact count in room", ...p.physicalDependencies]
+            : p.physicalDependencies,
+        });
+        if (insErr) {
+          throw new Error(`Generated clue, but failed to append task: ${insErr.message}`);
+        }
+        savedToDb = true;
+      } else {
+        const { error: delErr } = await supabase
+          .from("tasks")
+          .delete()
+          .eq("room_id", parsedBody.roomId);
+        if (delErr) {
+          throw new Error(
+            `Generated puzzles, but failed to clear old tasks: ${delErr.message}`,
+          );
+        }
+
+        const { error: insErr } = await supabase.from("tasks").insert(
+          hydrated.map((p, idx) => ({
+            room_id: parsedBody.roomId,
+            sort_order: idx + 1,
+            status: "draft",
+            title: p.title,
+            prompt: p.prompt,
+            input_type: p.inputType,
+            task_type: p.taskType,
+            task_config: p.taskConfig,
+            media_clue: p.mediaClue,
+            placeholder: p.placeholder,
+            format_hint: p.formatHint,
+            accepted_answers: p.acceptedAnswers,
+            answer_parts: p.answerParts,
+            hints: p.hints,
+            physical_dependencies: p.needsCountVerification
+              ? ["⚠ Verify exact count in room", ...p.physicalDependencies]
+              : p.physicalDependencies,
+          })),
+        );
+        if (insErr) {
+          throw new Error(
+            `Generated puzzles, but failed to save drafts: ${insErr.message}`,
+          );
+        }
+        savedToDb = true;
       }
-      savedToDb = true;
     }
 
     return NextResponse.json({
       model,
-      puzzles,
+      puzzles: hydrated,
       savedToDb,
     });
   } catch (err) {
