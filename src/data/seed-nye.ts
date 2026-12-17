@@ -140,6 +140,11 @@ export const SEED_ROOMS: SeedRoom[] = [
         prompt:
           "Unlock the final 3-digit kitchen code by counting: (1) the angel wings visible in the middle arched window, (2) the silver vertical handles on the upper double-cupboard above the bread bin, and (3) the curved metal cup-handles on the drawer stack to the left of the range cooker.",
         inputType: "digits",
+        taskType: "dial_lock",
+        taskConfig: {
+          dialLength: 3,
+          dialLabels: ["WINGS", "UPPER", "DRAWERS"],
+        },
         placeholder: "000",
         formatHint: "3-DIGIT CODE",
         acceptedAnswers: ["224"],

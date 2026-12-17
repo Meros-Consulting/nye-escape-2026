@@ -28,6 +28,7 @@ import { STORY_ARC_LIST } from "@/data/stories";
 import { resizeRoomPhoto, type ResizedPhoto } from "@/lib/image-resize";
 import { buildGameLobbyUrl, buildRoomEnterUrl } from "@/lib/qr";
 import { getStoryArc } from "@/lib/story-engine";
+import { useAiJobPoller } from "@/lib/use-ai-job-poller";
 import { STORY_AR_PROFILES } from "@/types/ar";
 import type { GameStatus, SeedRoom, SeedTask, StoryArcId } from "@/types/game";
 
@@ -101,6 +102,18 @@ export default function HostGameConsolePage({
   const [hostNotes, setHostNotes] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+
+  const { jobsByRoom, trackJob } = useAiJobPoller({
+    onCompleted: async (info) => {
+      await loadOverview();
+      setStatusNotice(
+        `Drafted & stored ${info.puzzleCount ?? "fresh"} challenges for ${info.roomName}${info.model ? ` with ${info.model}` : ""}. Review, publish, and save when ready.`,
+      );
+    },
+    onFailed: (roomName, errMsg) => {
+      setAiError(`${roomName}: ${errMsg}`);
+    },
+  });
 
   // Live Control state
   const [broadcastInput, setBroadcastInput] = useState("");
@@ -318,6 +331,7 @@ export default function HostGameConsolePage({
               roomName: activeRoom.name,
               roomSubtitle: activeRoom.subtitle,
               hostNotes,
+              storyId: overview?.game.defaultStoryId,
               images: localPhotos.map((p) => ({
                 mimeType: p.mimeType,
                 base64Data: p.base64Data,
@@ -331,6 +345,9 @@ export default function HostGameConsolePage({
       });
       const rawBody = await res.text();
       let data: {
+        queued?: boolean;
+        jobId?: string;
+        stage?: string;
         model?: string;
         savedToDb?: boolean;
         puzzles?: Array<
@@ -343,10 +360,10 @@ export default function HostGameConsolePage({
       try {
         data = JSON.parse(rawBody);
       } catch {
-        // Non-JSON response (e.g. Netlify 504 timeout or 413 payload limit)
-        if (res.status === 504) {
+        // Non-JSON response (e.g. Netlify 502/504 timeout or 413 payload limit)
+        if (res.status === 504 || res.status === 502) {
           setAiError(
-            "The AI took too long on those photos (server timeout). Try 2–3 photos at a time or tap Draft again.",
+            "The AI took too long on those photos (server timeout). Tap Draft again — it usually succeeds right away!",
           );
           return;
         }
@@ -355,6 +372,21 @@ export default function HostGameConsolePage({
           return;
         }
         setAiError(`Server returned ${res.status}. Please try again.`);
+        return;
+      }
+
+      if (res.status === 202 && data.queued && data.jobId) {
+        trackJob({
+          jobId: data.jobId,
+          roomSlug: activeRoom.slug,
+          roomName: activeRoom.name,
+          status: "queued",
+          stage: data.stage || "Queued for AI analysis...",
+          mode: "replace_all",
+        });
+        setStatusNotice(
+          `${activeRoom.name} is drafting in the background — you can switch rooms while it finishes.`,
+        );
         return;
       }
 
@@ -377,6 +409,9 @@ export default function HostGameConsolePage({
           title: p.title,
           prompt: p.prompt,
           inputType: p.inputType,
+          taskType: p.taskType ?? p.inputType,
+          taskConfig: p.taskConfig ?? null,
+          mediaClue: p.mediaClue ?? null,
           placeholder: p.placeholder || "",
           formatHint: p.formatHint || "",
           acceptedAnswers: p.acceptedAnswers,
@@ -791,11 +826,20 @@ export default function HostGameConsolePage({
 
                 <button
                   type="button"
-                  disabled={totalPhotoCount === 0 || aiBusy || photoBusy}
+                  disabled={
+                    totalPhotoCount === 0 ||
+                    aiBusy ||
+                    Boolean(jobsByRoom[activeRoom.slug]) ||
+                    photoBusy
+                  }
                   onClick={handleGenerateDrafts}
                   className="btn-gold h-10 rounded-xl px-4 text-xs font-bold"
                 >
-                  {aiBusy ? "Analyzing Photos..." : "Draft 3–5 Puzzles"}
+                  {jobsByRoom[activeRoom.slug]
+                    ? jobsByRoom[activeRoom.slug].stage
+                    : aiBusy
+                      ? "Starting AI..."
+                      : "Draft 3–5 Puzzles"}
                 </button>
               </div>
 

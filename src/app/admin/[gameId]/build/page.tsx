@@ -22,6 +22,7 @@ import type {
   SeedRoom,
   SeedTask,
   StoryArcId,
+  TaskDifficulty,
 } from "@/types/game";
 
 interface BuildOverview {
@@ -46,6 +47,7 @@ interface BuildOverview {
     title: string;
     status: GameStatus;
     defaultStoryId: StoryArcId;
+    difficulty?: TaskDifficulty;
     buildStep?: number;
     routingMode?: RoutingMode;
     checkpointConfig?: Partial<GameCheckpointConfig>;
@@ -75,6 +77,7 @@ export default function RoomBuildWizardPage({
   const [overview, setOverview] = useState<BuildOverview | null>(null);
   const [rooms, setRooms] = useState<SeedRoom[]>([]);
   const [activeRoomSlug, setActiveRoomSlug] = useState("");
+  const [difficulty, setDifficulty] = useState<TaskDifficulty>("party");
   const [routingMode, setRoutingMode] = useState<RoutingMode>("staggered");
   const [checkpointConfig, setCheckpointConfig] = useState<GameCheckpointConfig>({
     lobbyPlacement: "Front hallway or drinks table",
@@ -121,6 +124,13 @@ export default function RoomBuildWizardPage({
         : data.rooms[0]?.slug || "",
     );
     setRoutingMode(data.game.routingMode === "linear" ? "linear" : "staggered");
+    if (
+      data.game.difficulty === "family" ||
+      data.game.difficulty === "party" ||
+      data.game.difficulty === "enthusiast"
+    ) {
+      setDifficulty(data.game.difficulty);
+    }
     setCheckpointConfig(
       mergeCheckpointConfig(data.game.checkpointConfig, data.rooms),
     );
@@ -165,6 +175,17 @@ export default function RoomBuildWizardPage({
       throw new Error(data.error || `Request failed (HTTP ${res.status})`);
     }
     return data;
+  };
+
+  const handleDifficultyChange = async (next: TaskDifficulty) => {
+    setDifficulty(next);
+    if (overview?.mode === "supabase") {
+      try {
+        await sendAction({ action: "set_difficulty", difficulty: next });
+      } catch {
+        // non-blocking
+      }
+    }
   };
 
   const handleSaveRoomTasks = async (
@@ -509,6 +530,9 @@ export default function RoomBuildWizardPage({
         <StepPhotoCapture
           mode={overview.mode}
           geminiModel={overview.health.geminiModel}
+          storyId={overview.game.defaultStoryId}
+          difficulty={difficulty}
+          onDifficultyChange={(next) => void handleDifficultyChange(next)}
           rooms={rooms}
           activeRoomSlug={activeRoomSlug}
           onSelectRoom={(slug) => {

@@ -26,6 +26,68 @@ export interface GameCheckpointConfig {
 
 export type TaskInputType = "text" | "digits";
 
+export type TaskType =
+  | "text"
+  | "digits"
+  | "dial_lock"
+  | "color_sequence"
+  | "choice"
+  | "sequence"
+  | "photo_match";
+
+export type TaskDifficulty = "family" | "party" | "enthusiast";
+
+export type EvidenceFilter = "evidence" | "noir" | "blueprint";
+
+export interface TaskMediaClue {
+  /** Stored Supabase Storage photo URL (or local preview URL in Solo/Demo) */
+  photoUrl: string;
+  /** Normalized bounding box [ymin, xmin, ymax, xmax] in 0..1000 coordinates */
+  box: [number, number, number, number];
+  /** Visual styling applied to the cropped evidence frame */
+  filter?: EvidenceFilter;
+  /** Optional caption shown in the frame badge */
+  caption?: string;
+}
+
+export interface ColorSwatchOption {
+  id: string;
+  label: string;
+  hex: string;
+  symbol?: string;
+}
+
+export interface ChoiceOption {
+  id: string;
+  label: string;
+  sublabel?: string;
+}
+
+export interface SequenceItemOption {
+  id: string;
+  label: string;
+  sublabel?: string;
+}
+
+export interface TaskConfig {
+  /** For dial_lock: number of wheels (3 or 4) and optional short wheel labels */
+  dialLength?: number;
+  dialLabels?: string[];
+  /** For color_sequence: available color swatches and required sequence length */
+  colorSwatches?: ColorSwatchOption[];
+  sequenceLength?: number;
+  /** For choice: 3–4 selectable option cards */
+  choices?: ChoiceOption[];
+  /** For sequence: 3–5 items to tap in order */
+  sequenceItems?: SequenceItemOption[];
+  /** For photo_match: non-spoiler target hint for player + server-side Vision target description */
+  photoTargetPrompt?: string;
+  /** Secret server-side description of the target object (never sent to guest via get_team_state!) */
+  photoTargetDescription?: string;
+  /** Optional stored host photo URL showing the target for Vision comparison */
+  referencePhotoUrl?: string;
+}
+
 export type StoryArcId =
   | "zombie-outbreak"
   | "spy-cipher"
@@ -117,6 +179,9 @@ export interface SeedTask {
   title: string;
   prompt: string;
   inputType: TaskInputType;
+  taskType?: TaskType;
+  taskConfig?: TaskConfig | null;
+  mediaClue?: TaskMediaClue | null;
   placeholder: string;
   formatHint: string;
   acceptedAnswers: string[];
@@ -153,6 +218,9 @@ export interface PublicTaskState {
   title: string;
   prompt: string;
   inputType: TaskInputType;
+  taskType?: TaskType;
+  taskConfig?: Omit<TaskConfig, "photoTargetDescription" | "referencePhotoUrl"> | null;
+  mediaClue?: TaskMediaClue | null;
   placeholder: string;
   formatHint: string;
   totalHints: number;
@@ -222,6 +290,7 @@ export interface SubmitAnswerResult {
   nextRoomSubtitle?: string | null;
   partsCorrect?: number;
   partsTotal?: number;
+  nearMissTypo?: boolean;
   cooldownUntil?: string | null;
   message?: string;
 }
