@@ -129,6 +129,37 @@ export function extractGeminiErrorMessage(err: unknown): string {
   return raw || "Gemini request failed.";
 }
 
+export function parseModelJson(rawText: string): unknown {
+  let cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
+  // Extract outermost JSON object if surrounded by prose
+  const firstObj = cleaned.indexOf("{");
+  const lastObj = cleaned.lastIndexOf("}");
+  if (firstObj !== -1 && lastObj > firstObj) {
+    cleaned = cleaned.slice(firstObj, lastObj + 1);
+  }
+
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    // Lightweight repair for trailing commas before } or ]
+    const withoutTrailingCommas = cleaned.replace(/,\s*([}\]])/g, "$1");
+    return JSON.parse(withoutTrailingCommas);
+  }
+}
+
+function isRecoverableOutputError(err: unknown): boolean {
+  if (err instanceof SyntaxError || err instanceof z.ZodError) {
+    return true;
+  }
+  const msg = err instanceof Error ? err.message : "";
+  return /returned an empty response/i.test(msg);
+}
+
 export function isModelFallbackError(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
   const errName = (err as { name?: unknown }).name;
@@ -400,6 +431,7 @@ General rules:
 - Provide exactly 3 progressive hints (tier 1: +30s gentle nudge, tier 2: +60s focused clue, tier 3: +120s strong clue).
 - List physicalDependencies so the host can verify objects before guests arrive.
 - Set needsCountVerification=true for ANY puzzle involving counting objects.
+- Return strictly valid RFC 8259 JSON: use single quotes inside prompt/hint text and NEVER put unescaped double quotes inside JSON string values.
 
 Return strict JSON matching:
 {
@@ -475,13 +507,7 @@ Return strict JSON matching:
         throw new Error(`Gemini (${model}) returned an empty response.`);
       }
 
-      // Strip optional markdown JSON fences if the model included them
-      const cleaned = rawText
-        .trim()
-        .replace(/^```(?:json)?\s*/i, "")
-        .replace(/\s*```$/i, "");
-
-      const parsedJson = JSON.parse(cleaned);
+      const parsedJson = parseModelJson(rawText);
       const normalizedRoot = Array.isArray(parsedJson)
         ? { puzzles: parsedJson }
         : parsedJson;
@@ -492,10 +518,11 @@ Return strict JSON matching:
       };
     } catch (err) {
       lastError = err;
-      if (hasNextModel && isModelFallbackError(err)) {
+      const canFallback = isModelFallbackError(err) || isRecoverableOutputError(err);
+      if (hasNextModel && canFallback) {
         continue;
       }
-      if (i > 0 && isModelFallbackError(err)) {
+      if (i > 0 && canFallback) {
         break;
       }
       throw new Error(extractGeminiErrorMessage(err));

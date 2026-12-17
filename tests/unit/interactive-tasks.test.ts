@@ -4,7 +4,12 @@ import {
   signWorkerRequest,
   verifyWorkerSignature,
 } from "@/lib/ai-puzzle-worker";
-import { DraftPuzzleSchema, verifyPhotoMatchTask } from "@/lib/gemini";
+import {
+  DraftPuzzleSchema,
+  generateRoomPuzzlesFromPhotos,
+  parseModelJson,
+  verifyPhotoMatchTask,
+} from "@/lib/gemini";
 import {
   expandCropBoxForHints,
   isNearMissTypo,
@@ -200,5 +205,56 @@ describe("Background AI puzzle worker — HMAC signing & photo hydration", () =>
 
     expect(hydrated.mediaClue?.photoUrl).toContain("p0.jpg");
     expect(hydrated.taskConfig?.referencePhotoUrl).toContain("p1.jpg");
+  });
+
+  it("repairs trailing commas and fails over cleanly when a model emits malformed JSON", async () => {
+    expect(parseModelJson('Here you go: {"puzzles": [{"a": 1,}],}')).toEqual({
+      puzzles: [{ a: 1 }],
+    });
+
+    let calls = 0;
+    const mockClient = {
+      models: {
+        generateContent: async () => {
+          calls += 1;
+          if (calls === 1) {
+            return { text: '{"puzzles": [{"title": "Broken "quote" JSON"}]}' };
+          }
+          return {
+            text: JSON.stringify({
+              puzzles: [
+                {
+                  title: "Recovered Clue",
+                  prompt: "Find the brass lamp.",
+                  inputType: "text",
+                  taskType: "choice",
+                  taskConfig: {
+                    choices: [
+                      { id: "A", label: "Brass Lamp" },
+                      { id: "B", label: "Red Mug" },
+                    ],
+                  },
+                  acceptedAnswers: ["A"],
+                  hints: [
+                    { tier: 1, text: "Check the corner.", penaltySeconds: 30 },
+                    { tier: 2, text: "Look near the window.", penaltySeconds: 60 },
+                    { tier: 3, text: "It is metallic.", penaltySeconds: 120 },
+                  ],
+                },
+              ],
+            }),
+          };
+        },
+      },
+    } as unknown as Parameters<typeof generateRoomPuzzlesFromPhotos>[0]["client"];
+
+    const result = await generateRoomPuzzlesFromPhotos({
+      roomName: "The Great Hall",
+      images: [{ mimeType: "image/jpeg", base64Data: "A".repeat(80) }],
+      client: mockClient,
+    });
+
+    expect(calls).toBe(2);
+    expect(result.puzzles[0].title).toBe("Recovered Clue");
   });
 });
