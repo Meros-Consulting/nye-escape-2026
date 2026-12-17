@@ -300,7 +300,16 @@ export async function executePuzzleGenerationJob(
       existingTitles: payload.existingTitles,
       images: resolvedImages,
       totalBudgetMs: isBackground ? 120_000 : 22_000,
-      attemptTimeoutMs: isBackground ? 40_000 : undefined,
+      attemptTimeoutMs: isBackground ? 18_000 : undefined,
+      onModelAttempt: async (activeModel, idx) => {
+        await updateJob({
+          stage:
+            idx === 0
+              ? `Analyzing ${resolvedImages.length} photos with ${activeModel}...`
+              : `Switching to fallback ${activeModel}...`,
+          model: activeModel,
+        });
+      },
     });
 
     const hydrated = rawPuzzles.map((p) =>

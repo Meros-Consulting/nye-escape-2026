@@ -385,8 +385,10 @@ export async function generateRoomPuzzlesFromPhotos(params: {
   existingTitles?: string[];
   /** Total wall-clock budget across model failover chain (default 22s sync; pass 90s+ in background workers) */
   totalBudgetMs?: number;
-  /** Max timeout per model attempt (default 10s primary / 7s fallback; pass 35s+ in background workers) */
+  /** Max timeout per model attempt (default 10s primary / 7s fallback; pass 20s in background workers) */
   attemptTimeoutMs?: number;
+  /** Optional progress callback invoked before each model attempt */
+  onModelAttempt?: (model: string, index: number, total: number) => void | Promise<void>;
   images: { mimeType: string; base64Data: string }[];
   client?: GenerateContentClient;
 }): Promise<{ puzzles: DraftPuzzle[]; model: string }> {
@@ -474,6 +476,7 @@ Return strict JSON matching:
   ];
 
   let lastError: unknown;
+  const attemptErrors: string[] = [];
   const startedAt = Date.now();
   const totalBudgetMs = params.totalBudgetMs ?? TOTAL_GENERATION_BUDGET_MS;
 
@@ -483,29 +486,29 @@ Return strict JSON matching:
     const elapsed = Date.now() - startedAt;
     const remainingBudget = totalBudgetMs - elapsed;
 
-    if (i > 0 && remainingBudget < 2_500) {
-      break;
+    // Only skip early when NOT on the final GA fallback model
+    if (i > 0 && hasNextModel && remainingBudget < 2_500) {
+      continue;
     }
 
     const attemptCap =
       params.attemptTimeoutMs ??
       (i === 0 ? FAILOVER_ATTEMPT_TIMEOUT_MS : FALLBACK_ATTEMPT_TIMEOUT_MS);
-    const attemptTimeoutMs = Math.max(
-      3_000,
-      Math.min(attemptCap, remainingBudget),
-    );
+    const attemptTimeoutMs = hasNextModel
+      ? Math.max(3_000, Math.min(attemptCap, remainingBudget))
+      : Math.max(15_000, Math.min(35_000, Math.max(remainingBudget, 20_000)));
 
-    const isBackgroundBudget = totalBudgetMs > 30_000;
+    await params.onModelAttempt?.(model, i, models.length);
+
     try {
       const response = await ai.models.generateContent({
         model,
         contents: [{ role: "user", parts }],
         config: buildPuzzleGenerationConfig(model, {
-          fastFailover: hasNextModel,
-          timeoutMs: hasNextModel
-            ? attemptTimeoutMs
-            : Math.max(4_000, remainingBudget),
-          retryAttempts: isBackgroundBudget ? 2 : 1,
+          fastFailover: true,
+          timeoutMs: attemptTimeoutMs,
+          // Fast 1-shot failover on earlier models; allow 2 attempts on the final GA safety net in background mode
+          retryAttempts: !hasNextModel && totalBudgetMs > 30_000 ? 2 : 1,
         }),
       });
 
@@ -525,6 +528,7 @@ Return strict JSON matching:
       };
     } catch (err) {
       lastError = err;
+      attemptErrors.push(`${model}: ${extractGeminiErrorMessage(err)}`);
       const canFallback = isModelFallbackError(err) || isRecoverableOutputError(err);
       if (hasNextModel && canFallback) {
         continue;
@@ -537,7 +541,7 @@ Return strict JSON matching:
   }
 
   throw new Error(
-    `All configured Gemini models (${models.join(", ")}) were unavailable: ${extractGeminiErrorMessage(lastError)}`,
+    `All configured Gemini models (${models.join(", ")}) were unavailable: ${attemptErrors.join(" | ") || extractGeminiErrorMessage(lastError)}`,
   );
 }
 
