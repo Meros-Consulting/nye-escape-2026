@@ -151,7 +151,6 @@ describe("Gemini model resilience: retries, thinkingConfig & fallback chain", ()
       "gemini-3.6-flash",
       "gemini-3.5-flash",
       "gemini-3.5-flash-lite",
-      "gemini-2.5-flash",
     ]);
 
     process.env.GEMINI_MODEL = "gemini-3.5-flash";
@@ -159,7 +158,6 @@ describe("Gemini model resilience: retries, thinkingConfig & fallback chain", ()
       "gemini-3.5-flash",
       "gemini-3.6-flash",
       "gemini-3.5-flash-lite",
-      "gemini-2.5-flash",
     ]);
 
     process.env.GEMINI_MODEL = "gemini-4-hydrogen";

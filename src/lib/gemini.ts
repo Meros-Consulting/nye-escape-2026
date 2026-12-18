@@ -14,7 +14,6 @@ export const DEFAULT_FALLBACK_GEMINI_MODELS = [
   "gemini-3.6-flash",
   "gemini-3.5-flash",
   "gemini-3.5-flash-lite",
-  "gemini-2.5-flash",
 ] as const;
 
 export const GEMINI_RETRY_OPTIONS: HttpRetryOptions = {
@@ -495,8 +494,8 @@ Return strict JSON matching:
       params.attemptTimeoutMs ??
       (i === 0 ? FAILOVER_ATTEMPT_TIMEOUT_MS : FALLBACK_ATTEMPT_TIMEOUT_MS);
     const attemptTimeoutMs = hasNextModel
-      ? Math.max(3_000, Math.min(attemptCap, remainingBudget))
-      : Math.max(15_000, Math.min(35_000, Math.max(remainingBudget, 20_000)));
+      ? Math.max(5_000, Math.min(attemptCap, remainingBudget))
+      : Math.max(20_000, Math.min(attemptCap, Math.max(remainingBudget, 30_000)));
 
     await params.onModelAttempt?.(model, i, models.length);
 

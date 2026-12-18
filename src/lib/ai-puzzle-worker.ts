@@ -299,8 +299,8 @@ export async function executePuzzleGenerationJob(
       steerNote: payload.steerNote,
       existingTitles: payload.existingTitles,
       images: resolvedImages,
-      totalBudgetMs: isBackground ? 120_000 : 22_000,
-      attemptTimeoutMs: isBackground ? 18_000 : undefined,
+      totalBudgetMs: isBackground ? 240_000 : 22_000,
+      attemptTimeoutMs: isBackground ? 60_000 : undefined,
       onModelAttempt: async (activeModel, idx) => {
         await updateJob({
           stage:
