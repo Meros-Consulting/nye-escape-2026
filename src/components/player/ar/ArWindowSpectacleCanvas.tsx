@@ -976,6 +976,55 @@ export function ArWindowSpectacleCanvas({
         const flash = Math.sin(t * 0.9) > 0.96 || burst > 0.4 ? 4.2 : 0;
         lightning.intensity = flash;
       });
+    } else if (storyId === "stillageddon") {
+      // Stillageddon: Blue steel stillage hopper silhouette + pulsing amber/red bay strobes
+      const bayGroup = new THREE.Group();
+      bayGroup.position.set(0, 1.2, -3.6);
+      scene.add(bayGroup);
+
+      const steelMat = new THREE.MeshStandardMaterial({
+        color: 0x2563eb,
+        metalness: 0.72,
+        roughness: 0.32,
+      });
+
+      for (const [lx, lz] of [
+        [-0.75, -0.75],
+        [0.75, -0.75],
+        [-0.75, 0.75],
+        [0.75, 0.75],
+      ]) {
+        const leg = new THREE.Mesh(
+          new THREE.BoxGeometry(0.1, 2.2, 0.1),
+          steelMat,
+        );
+        leg.position.set(lx, 0.1, lz);
+        bayGroup.add(leg);
+      }
+
+      const funnel = new THREE.Mesh(
+        new THREE.ConeGeometry(1.15, 1.1, 4),
+        steelMat,
+      );
+      funnel.rotation.x = Math.PI;
+      funnel.rotation.y = Math.PI / 4;
+      funnel.position.set(0, 1.65, 0);
+      bayGroup.add(funnel);
+
+      const strobeLight = new THREE.PointLight(
+        isVictoryState ? 0x22c55e : 0xf59e0b,
+        2.5,
+        14,
+      );
+      strobeLight.position.set(0, 3.2, 1.2);
+      scene.add(strobeLight);
+
+      updateCallbacks.push((t, burst) => {
+        bayGroup.rotation.y = Math.sin(t * 0.45) * 0.35;
+        strobeLight.intensity = isVictoryState
+          ? 2.4 + Math.sin(t * 3) * 0.4
+          : (Math.sin(t * 10) > 0 ? 3.5 : 0.4) + burst * 2.5;
+      });
     } else {
       // Time Rift: Giant Brass Grandfather-Clock & Temporal Portal tearing open the night outside
       const portal = new THREE.Group();

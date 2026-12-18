@@ -738,6 +738,153 @@ export const STORY_ARC_LIST: StoryArc[] = [
       },
     ],
   },
+  {
+    id: "stillageddon",
+    title: "Stillageddon",
+    shortTitle: "Stillageddon",
+    genreBadge: "Industrial Disaster",
+    tagline:
+      "The fabrication bay shutters have slammed shut before midnight. Assemble 4 powder-coated blue steel stillage units into the Legendary Hopper to escape.",
+    commsLabel: "BAY OPS // FORGE-1",
+    theme: {
+      accent: "#3B82F6",
+      secondary: "#F59E0B",
+      badgeBg: "rgba(59, 130, 246, 0.14)",
+      badgeBorder: "rgba(59, 130, 246, 0.42)",
+      glow: "rgba(59, 130, 246, 0.26)",
+    },
+    prologue: {
+      headline: "Bay Lockdown: Zero Room for Error",
+      beats: [
+        {
+          speaker: "BAY OPS // FORGE-1",
+          text: "{{teamName}}, the heavy roller shutters just slammed shut! Red strobes are pulsing over a lone cobalt-blue open stillage frame and the rotary isolator switch.",
+        },
+        {
+          speaker: "CHIEF FABRICATOR // YARD LEAD",
+          text: "One frame. Four tiers. Zero room for error. Only by assembling the complete Blue Steel Hopper before midnight can we override the bay lock and escape.",
+        },
+      ],
+      firstDoorwayReason:
+        "Our workshop manifest traces the first Containment Mesh unit to {{roomName}} ({{roomCodename}}). Scan the doorway terminal to release the magnetic shutter lock.",
+    },
+    roomCodenames: {
+      "the-kitchen": "Powder-Coat Curing Bay",
+      "the-plug": "Rotary Isolator Alcove",
+      "the-green-room": "Wire-Mesh Staging Cage",
+      "the-great-hall": "Main Hopper Assembly Floor",
+    },
+    chapters: [
+      {
+        actNumber: 1,
+        actLabel: "ACT I · CONTAINMENT MESH ACQUIRED",
+        headline: "The Mesh Relic Secured",
+        beats: [
+          {
+            speaker: "BAY OPS // FORGE-1",
+            text: "Spotlight's on in {{escapedRoom}}! You've secured the bright-blue wire-mesh stillage cage—solid steel floor, four square corner posts, zero structural compromise.",
+          },
+          {
+            speaker: "CHIEF FABRICATOR // YARD LEAD",
+            text: "Careful with those flared stacking feet, {{teamName}}. Next we have to haul the long narrow bar-rack across the fabrication floor without clipping the chalk line.",
+          },
+        ],
+        reward: {
+          id: "stillage-reward-1",
+          actNumber: 1,
+          name: "Blue Wire-Mesh Cage",
+          code: "STL-01",
+          description:
+            "Powder-coated cobalt wire-mesh stillage with solid steel deck and flared corner stacking feet.",
+          iconKey: "lock",
+        },
+        nextDoorwayReason:
+          "The Long-Rack Spine is staged inside {{nextRoom}} ({{nextCodename}}). Unlock that doorway to clear the path for the structural haul.",
+      },
+      {
+        actNumber: 2,
+        actLabel: "ACT II · STRUCTURAL SPINE IN MOTION",
+        headline: "Long-Rack Gauntlet Cleared",
+        beats: [
+          {
+            speaker: "CHIEF FABRICATOR // YARD LEAD",
+            text: "Sparks were flying, but {{teamName}} threaded the long blue bar-rack stillage straight through {{escapedRoom}} with millimeter precision!",
+          },
+          {
+            speaker: "BAY OPS // FORGE-1",
+            text: "Amber beacons are still flashing—now it's time to defy gravity and hoist the four-tier stillage monolith toward the rafters.",
+          },
+        ],
+        reward: {
+          id: "stillage-reward-2",
+          actNumber: 2,
+          name: "Long-Goods Bar Rack",
+          code: "STL-02",
+          description:
+            "Heavy-duty open-post blue steel rack engineered for impossible workshop maneuvers.",
+          iconKey: "cog",
+        },
+        nextDoorwayReason:
+          "The four-tier stacking cups are locked in {{nextRoom}} ({{nextCodename}}). Scan the doorway terminal to engage the overhead hoist.",
+      },
+      {
+        actNumber: 3,
+        actLabel: "ACT III · THE MONOLITH RISES",
+        headline: "Four Tiers Locked",
+        beats: [
+          {
+            speaker: "BAY OPS // FORGE-1",
+            text: "THUNDER-CLANG! All four dark-blue tiers in {{escapedRoom}}—drop-front base, twin solid bins, and top mesh cage—just seated into the pyramid stacking cups!",
+          },
+          {
+            speaker: "CHIEF FABRICATOR // YARD LEAD",
+            text: "One final convergence left, {{teamName}}. Lower the inverted-pyramid steel hopper funnel before the clock hits midnight!",
+          },
+        ],
+        reward: {
+          id: "stillage-reward-3",
+          actNumber: 3,
+          name: "Four-Tier Steel Monolith",
+          code: "STL-03",
+          description:
+            "Towering four-high stacked stillage column locked solidly into flared pyramid cups.",
+          iconKey: "shield",
+        },
+        nextDoorwayReason:
+          "Only {{nextRoom}} ({{nextCodename}}) holds the inverted-pyramid hopper funnel and final bay release. Unlock this last doorway to complete the build.",
+      },
+      {
+        actNumber: 4,
+        actLabel: "ACT IV · HOPPER COMPLETE & BAY UNLOCKED",
+        headline: "Stillageddon Survived!",
+        beats: [
+          {
+            speaker: "CHIEF FABRICATOR // YARD LEAD",
+            text: "The inverted-pyramid hopper funnel just slammed onto the frame in {{escapedRoom}} in a shower of golden sparks! Stacking cups: 100% locked!",
+          },
+          {
+            speaker: "BAY OPS // FORGE-1",
+            text: "The heavy bay shutters are rising and New Year's fireworks are lighting up the yard outside! Head to the living-room TV for your final fabricator debrief, {{teamName}}!",
+          },
+        ],
+        reward: {
+          id: "stillage-reward-4",
+          actNumber: 4,
+          name: "The Legendary Blue Hopper",
+          code: "STL-26",
+          description:
+            "The ultimate powder-coated blue steel hopper assembly that unlocked the fabrication bay at midnight.",
+          iconKey: "award",
+        },
+        nextDoorwayReason:
+          "Hopper complete and bay unlocked! Head to the living-room TV to see your final Stillageddon ranking.",
+        finaleTitle: "Bay Unlocked at Midnight!",
+        finaleSummary:
+          "{{teamName}} braved red strobes, threaded the long-rack gauntlet, stacked the four-tier monolith, and forged the Legendary Blue Steel Hopper just in time for New Year's fireworks.",
+        finaleRankTitle: "Grandmasters of Heavy Steel",
+      },
+    ],
+  },
 ];
 
 export const STORY_ARCS: Record<StoryArcId, StoryArc> = STORY_ARC_LIST.reduce(

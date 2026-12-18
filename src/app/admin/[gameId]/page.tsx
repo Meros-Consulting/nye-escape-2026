@@ -1147,6 +1147,7 @@ export default function HostGameConsolePage({
                     ["time-rift", "⏳ Sky Time Rift"],
                     ["grand-heist", "🚨 Searchlights"],
                     ["dino-escape", "🦖 Dinos Outside"],
+                    ["stillageddon", "🏗️ Stillageddon"],
                   ] as const
                 ).map(([arcId, label]) => {
                   const tagMsg = STORY_AR_PROFILES[arcId].windowHostBroadcastTag;

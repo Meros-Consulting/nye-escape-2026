@@ -77,6 +77,7 @@ describe("Story AR profiles, Host AR Window broadcasts & Gemini model", () => {
     expect(getStoryArProfile("time-rift").spectacleType).toBe("time-rift");
     expect(getStoryArProfile("grand-heist").spectacleType).toBe("laser-chopper");
     expect(getStoryArProfile("dino-escape").spectacleType).toBe("dinos");
+    expect(getStoryArProfile("stillageddon").spectacleType).toBe("stillage-hopper");
   });
 
   it("detects and strips [AR:WINDOW] prefixes cleanly for phones and TV", () => {

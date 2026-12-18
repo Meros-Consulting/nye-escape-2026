@@ -93,7 +93,8 @@ export type StoryArcId =
   | "spy-cipher"
   | "time-rift"
   | "grand-heist"
-  | "dino-escape";
+  | "dino-escape"
+  | "stillageddon";
 
 export interface StoryTheme {
   accent: string;

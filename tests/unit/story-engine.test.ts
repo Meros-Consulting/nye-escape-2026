@@ -10,8 +10,8 @@ import {
 } from "@/lib/story-engine";
 
 describe("Story Engine & Multi-Arc Narratives", () => {
-  it("defines 5 complete story arcs with unique rewards and doorway motivations", () => {
-    expect(STORY_ARC_LIST).toHaveLength(5);
+  it("defines 6 complete story arcs with unique rewards and doorway motivations", () => {
+    expect(STORY_ARC_LIST).toHaveLength(6);
     const rewardIds = new Set<string>();
 
     for (const arc of STORY_ARC_LIST) {

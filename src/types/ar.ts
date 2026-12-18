@@ -28,7 +28,8 @@ export interface StoryArProfile {
     | "helicopter"
     | "time-rift"
     | "laser-chopper"
-    | "dinos";
+    | "dinos"
+    | "stillage-hopper";
 }
 
 export const AR_BROADCAST_PREFIX = "[AR:WINDOW]";
@@ -101,6 +102,22 @@ export const STORY_AR_PROFILES: Record<StoryArcId, StoryArProfile> = {
     windowAlertBannerText:
       "Footsteps shaking the glass! Tap to scan outside with Seismic Tracker",
     spectacleType: "dinos",
+  },
+  stillageddon: {
+    storyId: "stillageddon",
+    scannerName: "Stillage Load-Scanner",
+    scannerTagline:
+      "Sweep room objects for powder-coated blue steel components, project Hopper Blueprints, or inspect the sealed bay.",
+    tablePadTitle: "HOPPER ASSEMBLY PAD",
+    tablePadInstruction:
+      "Place flat on any table. Point the Load-Scanner here (or tap the table screen) to materialize Stillage Units.",
+    windowEventTitle: "Bay Doors & Midnight Fireworks",
+    windowEventSubtitle:
+      "Point your phone toward a window and pan across the glass to check the workshop perimeter.",
+    windowHostBroadcastTag: `${AR_BROADCAST_PREFIX} BAY LOCKDOWN — Emergency strobes active in the fabrication bay! Open your Load-Scanner & aim at the windows!`,
+    windowAlertBannerText:
+      "Bay strobes flashing outside! Tap to scan with Stillage Load-Scanner",
+    spectacleType: "stillage-hopper",
   },
 };
 

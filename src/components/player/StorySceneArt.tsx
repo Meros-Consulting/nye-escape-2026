@@ -46,6 +46,13 @@ const STORY_VIDEO_CLIPS: Partial<
     3: "/stories/dino-escape/act-3.mp4",
     4: "/stories/dino-escape/act-4.mp4",
   },
+  stillageddon: {
+    0: "/stories/stillageddon/act-0.mp4",
+    1: "/stories/stillageddon/act-1.mp4",
+    2: "/stories/stillageddon/act-2.mp4",
+    3: "/stories/stillageddon/act-3.mp4",
+    4: "/stories/stillageddon/act-4.mp4",
+  },
 };
 
 export function hasStoryVideo(storyId: StoryArcId, actNumber: number): boolean {
@@ -377,6 +384,40 @@ export function StorySceneGraphic({
             <ellipse cx="76" cy="52" rx="4.5" ry="2.2" fill={accent} />
             <circle cx="64" cy="52" r="1.2" fill="#07090D" />
             <circle cx="76" cy="52" r="1.2" fill="#07090D" />
+          </svg>
+        )}
+
+        {story.id === "stillageddon" && (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 220 110"
+            className={svgClass}
+            fill="none"
+          >
+            {/* Inverted-pyramid hopper funnel */}
+            <polygon
+              points="70,18 150,18 124,48 96,48"
+              stroke={accent}
+              strokeWidth="2.4"
+              fill="rgba(59,130,246,0.16)"
+            />
+            {/* Tall blue stillage frame legs & crossbars */}
+            <rect
+              x="82"
+              y="48"
+              width="56"
+              height="42"
+              stroke={accent}
+              strokeWidth="2.2"
+              fill="none"
+            />
+            <line x1="82" y1="82" x2="138" y2="82" stroke={accent} strokeWidth="1.6" />
+            {/* Flared stacking feet */}
+            <polygon points="77,90 87,90 89,96 75,96" fill={accent} />
+            <polygon points="133,90 143,90 145,96 131,96" fill={accent} />
+            {/* Warning strobe beacons */}
+            <circle cx="44" cy="34" r="5" fill={secondary} fillOpacity="0.85" />
+            <circle cx="176" cy="34" r="5" fill={secondary} fillOpacity="0.85" />
           </svg>
         )}
 
