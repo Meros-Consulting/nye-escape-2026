@@ -5,9 +5,8 @@ import { useRouter } from "next/navigation";
 import {
   BookOpen,
   Check,
-  Eye,
   Lightbulb,
-  ScanLine,
+  QrCode,
   Share2,
   Trophy,
 } from "lucide-react";
@@ -32,12 +31,7 @@ import {
   resolveRoomCutscene,
 } from "@/lib/story-engine";
 import { attachWakeLock } from "@/lib/wakelock";
-import {
-  getStoryArProfile,
-  isArWindowBroadcast,
-  stripArBroadcastPrefix,
-  type ArMode,
-} from "@/types/ar";
+import { getStoryArProfile } from "@/types/ar";
 import type {
   PlayerSession,
   StoryRewardItem,
@@ -80,20 +74,15 @@ export default function PlayPage() {
   const [cooldownLeft, setCooldownLeft] = useState(0);
   const [cutscene, setCutscene] = useState<CutsceneState | null>(null);
   const [arOpen, setArOpen] = useState(false);
-  const [arMode, setArMode] = useState<ArMode>("object-scan");
   const [arFocusedReward, setArFocusedReward] = useState<StoryRewardItem | null>(
     null,
   );
 
-  const openArScanner = useCallback(
-    (nextMode: ArMode = "object-scan", reward?: StoryRewardItem | null) => {
-      unlockAudio();
-      setArMode(nextMode);
-      setArFocusedReward(reward ?? null);
-      setArOpen(true);
-    },
-    [],
-  );
+  const openQrAr = useCallback((reward?: StoryRewardItem | null) => {
+    unlockAudio();
+    setArFocusedReward(reward ?? null);
+    setArOpen(true);
+  }, []);
 
   const refreshState = useCallback(async (activeSession: PlayerSession) => {
     const store = getGameStore();
@@ -414,10 +403,6 @@ export default function PlayPage() {
 
   const activeStory = getStoryArc(state.storyId);
   const arProfile = getStoryArProfile(state.storyId);
-  const hasArWindowAlert = isArWindowBroadcast(state.broadcast);
-  const cleanBroadcast = state.broadcast
-    ? stripArBroadcastPrefix(state.broadcast)
-    : null;
   const currentRoomNumber = Math.min(state.roomsCleared + 1, state.totalRooms);
   const currentRoomCodename = state.currentRoom
     ? getRoomCodename(activeStory, state.currentRoom.slug, state.currentRoom.name)
@@ -478,19 +463,11 @@ export default function PlayPage() {
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
-            onClick={() =>
-              openArScanner(
-                hasArWindowAlert
-                  ? "window-breach"
-                  : state.finished
-                    ? "table-prop"
-                    : "object-scan",
-              )
-            }
+            onClick={() => openQrAr()}
             aria-label={`Open ${arProfile.scannerName}`}
             className="inline-flex h-11 items-center gap-1.5 rounded-2xl border border-white/12 bg-[#141821] px-3 text-xs font-bold text-[#F5F7FA] transition hover:border-white/25"
           >
-            <ScanLine
+            <QrCode
               className="h-4 w-4"
               style={{ color: activeStory.theme.accent }}
             />
@@ -516,38 +493,11 @@ export default function PlayPage() {
         </div>
       </header>
 
-      {/* Host Broadcast Banner (clickable directly into Window AR when host triggers an AR perimeter alert!) */}
-      {cleanBroadcast && (
-        hasArWindowAlert ? (
-          <button
-            type="button"
-            onClick={() => openArScanner("window-breach")}
-            className="mx-5 mb-3 flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left text-xs font-semibold shadow-lg transition hover:brightness-110"
-            style={{
-              backgroundColor: activeStory.theme.badgeBg,
-              borderColor: activeStory.theme.badgeBorder,
-              color: "#F5F7FA",
-            }}
-          >
-            <span className="flex items-center gap-2">
-              <Eye
-                className="h-4 w-4 shrink-0 animate-pulse"
-                style={{ color: activeStory.theme.accent }}
-              />
-              <span>{cleanBroadcast}</span>
-            </span>
-            <span
-              className="shrink-0 rounded-lg px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#0C0E13]"
-              style={{ backgroundColor: activeStory.theme.accent }}
-            >
-              Open AR
-            </span>
-          </button>
-        ) : (
-          <div className="mx-5 mb-3 rounded-2xl border border-[#E5B85B]/35 bg-[#E5B85B]/10 px-4 py-2.5 text-xs font-medium text-[#F5E0A8]">
-            Host: {cleanBroadcast}
-          </div>
-        )
+      {/* Host Broadcast Banner */}
+      {state.broadcast && (
+        <div className="mx-5 mb-3 rounded-2xl border border-[#E5B85B]/35 bg-[#E5B85B]/10 px-4 py-2.5 text-xs font-medium text-[#F5E0A8]">
+          Host: {state.broadcast}
+        </div>
       )}
 
       {/* 4-Segment Task Progress (only when inside an unlocked room) */}
@@ -676,19 +626,6 @@ export default function PlayPage() {
                     <span className="h-2 w-2 rounded-full bg-[#E5B85B]" />
                     Active Clue
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => openArScanner("object-scan")}
-                    className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition hover:brightness-110"
-                    style={{
-                      backgroundColor: activeStory.theme.badgeBg,
-                      borderColor: activeStory.theme.badgeBorder,
-                      color: activeStory.theme.accent,
-                    }}
-                  >
-                    <ScanLine className="h-3 w-3" />
-                    {arProfile.scannerName}
-                  </button>
                 </div>
 
                 <h2 className="mb-3 text-2xl font-bold leading-snug tracking-tight">
@@ -846,7 +783,7 @@ export default function PlayPage() {
         roomsCleared={state.roomsCleared}
         totalRooms={state.totalRooms}
         onClose={() => setMissionOpen(false)}
-        onProjectRewardInAr={(reward) => openArScanner("table-prop", reward)}
+        onProjectRewardInAr={(reward) => openQrAr(reward)}
       />
 
       {/* Multi-Beat Room Escaped Story Cutscene */}
@@ -865,19 +802,15 @@ export default function PlayPage() {
           nextRoomName={cutscene.nextRoomName}
           nextRoomSubtitle={cutscene.nextRoomSubtitle}
           onContinue={() => setCutscene(null)}
-          onLaunchAr={(targetMode, reward) => openArScanner(targetMode, reward)}
+          onLaunchQrAr={(reward) => openQrAr(reward)}
         />
       )}
 
-      {/* Optional Augmented Reality Field Scanner (Object Resonance, 3D Table Vials, Window Zombies & Chopper) */}
+      {/* Room QR Augmented Reality Viewer */}
       <ArScannerModal
         open={arOpen}
-        initialMode={arMode}
-        teamId={state.teamId}
         storyId={state.storyId}
-        roomName={state.currentRoom?.name || "Estate"}
         roomsCleared={state.roomsCleared}
-        activeTask={activeTask}
         focusedReward={arFocusedReward}
         onClose={() => setArOpen(false)}
       />

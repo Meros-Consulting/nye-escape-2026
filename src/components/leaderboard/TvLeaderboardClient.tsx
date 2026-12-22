@@ -9,7 +9,6 @@ import { buildGameLobbyUrl } from "@/lib/qr";
 import { computeEffectiveSeconds, rankLeaderboard } from "@/lib/scoring";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { attachWakeLock } from "@/lib/wakelock";
-import { stripArBroadcastPrefix } from "@/types/ar";
 import type { GameStatus } from "@/types/game";
 
 interface TvTeamRow {
@@ -583,7 +582,7 @@ export function TvLeaderboardClient({ gameSlug }: { gameSlug?: string }) {
         {broadcast && (
           <div className="inline-flex shrink-0 items-center gap-2 text-sm font-semibold text-[#E5B85B]">
             <Bell className="h-4 w-4" />
-            Host: {stripArBroadcastPrefix(broadcast)}
+            Host: {broadcast}
           </div>
         )}
       </footer>

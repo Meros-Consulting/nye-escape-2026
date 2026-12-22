@@ -5,11 +5,6 @@ import * as THREE from "three";
 import type { ArMarkerPose } from "@/lib/ar-pose";
 import type { StoryArcId, StoryRewardItem } from "@/types/game";
 
-export interface ManualTableAnchor {
-  ndcX: number;
-  ndcY: number;
-}
-
 interface ArTablePropCanvasProps {
   storyId: StoryArcId;
   accentHex: string;
@@ -17,17 +12,11 @@ interface ArTablePropCanvasProps {
   reward: StoryRewardItem;
   allCollectedRewards?: StoryRewardItem[];
   showAllCluster?: boolean;
+  /** Strict QR 6DOF pose — 3D props ONLY appear when locked onto a room QR code / AR Coaster */
   markerPose: ArMarkerPose | null;
-  manualAnchor: ManualTableAnchor | null;
-  gyroTilt: { beta: number; gamma: number } | null;
   synthesizePulse: number;
 }
 
-/**
- * Draws the exact wrap-around printed label seen on "Cryo-Vial Alpha" at 0:15–0:19
- * in zombie_escape.mp4: pale mint-white band, bold dark-slate "Cryo-Vial Alpha",
- * hazard lightning-bolt square emblem, and lab serial text.
- */
 function createCryoVialLabelTexture(): THREE.CanvasTexture {
   const c = document.createElement("canvas");
   c.width = 512;
@@ -35,8 +24,6 @@ function createCryoVialLabelTexture(): THREE.CanvasTexture {
   const ctx = c.getContext("2d");
   if (ctx) {
     ctx.clearRect(0, 0, 512, 256);
-
-    // Front clinical label sticker (occupies center ~62% of cylinder circumference)
     const x = 86;
     const y = 16;
     const w = 340;
@@ -50,22 +37,13 @@ function createCryoVialLabelTexture(): THREE.CanvasTexture {
     ctx.fill();
     ctx.stroke();
 
-    // Inner thin border
-    ctx.strokeStyle = "rgba(24, 38, 30, 0.35)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(x + 10, y + 10, w - 20, h - 20, 12);
-    ctx.stroke();
-
-    // Bold Cel-Shaded Title: "Cryo-Vial" / "Alpha"
     ctx.fillStyle = "#132219";
     ctx.font = "900 40px system-ui, -apple-system, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("Cryo-Vial", 256, 74);
+    ctx.fillText("Cryo-Vial", 256, 76);
     ctx.font = "900 38px system-ui, -apple-system, sans-serif";
-    ctx.fillText("Alpha", 256, 116);
+    ctx.fillText("Alpha", 256, 118);
 
-    // Divider line
     ctx.strokeStyle = "#1D3326";
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -73,7 +51,6 @@ function createCryoVialLabelTexture(): THREE.CanvasTexture {
     ctx.lineTo(x + w - 28, 134);
     ctx.stroke();
 
-    // Dark hazard lightning badge on bottom-left (exact match to 0:16 in video)
     const bx = x + 36;
     const by = 148;
     ctx.fillStyle = "#17281E";
@@ -81,7 +58,6 @@ function createCryoVialLabelTexture(): THREE.CanvasTexture {
     ctx.roundRect(bx, by, 64, 68, 10);
     ctx.fill();
 
-    // Neon green lightning bolt inside badge
     ctx.fillStyle = "#4ADE80";
     ctx.beginPath();
     ctx.moveTo(bx + 38, by + 10);
@@ -93,7 +69,6 @@ function createCryoVialLabelTexture(): THREE.CanvasTexture {
     ctx.closePath();
     ctx.fill();
 
-    // Technical lines on bottom-right of label
     ctx.fillStyle = "#1D3326";
     ctx.textAlign = "left";
     ctx.font = "bold 20px monospace";
@@ -107,10 +82,6 @@ function createCryoVialLabelTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/**
- * Draws the glowing green circuit-chip face & analog dial textures for Act 3 & Act 4
- * brass-and-copper steampunk bio-projector box (0:30–0:36 in zombie_escape.mp4).
- */
 function createSteampunkDialTexture(kind: "radar" | "gauge"): THREE.CanvasTexture {
   const c = document.createElement("canvas");
   c.width = 128;
@@ -142,7 +113,6 @@ function createSteampunkDialTexture(kind: "radar" | "gauge"): THREE.CanvasTextur
       ctx.beginPath();
       ctx.arc(64, 88, 44, Math.PI * 1.15, Math.PI * 1.85);
       ctx.stroke();
-      // Needle
       ctx.strokeStyle = "#DC2626";
       ctx.lineWidth = 4;
       ctx.beginPath();
@@ -156,10 +126,59 @@ function createSteampunkDialTexture(kind: "radar" | "gauge"): THREE.CanvasTextur
   return tex;
 }
 
+function createRomanClockTexture(accentHex: string): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext("2d");
+  if (ctx) {
+    ctx.clearRect(0, 0, 512, 512);
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(256, 256, 232, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(256, 256, 178, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const numerals = [
+      "XII",
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI",
+      "VII",
+      "VIII",
+      "IX",
+      "X",
+      "XI",
+    ];
+    ctx.fillStyle = accentHex;
+    ctx.font = "bold 30px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    numerals.forEach((num, idx) => {
+      const ang = (idx / 12) * Math.PI * 2 - Math.PI / 2;
+      const rx = 256 + Math.cos(ang) * 205;
+      const ry = 256 + Math.sin(ang) * 205;
+      ctx.fillText(num, rx, ry);
+    });
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function createHologramBadgeSprite(
   topTag: string,
   title: string,
   accentHex: string,
+  bgHex = "rgba(15, 20, 26, 0.90)",
 ): THREE.Sprite {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
@@ -167,9 +186,7 @@ function createHologramBadgeSprite(
   const ctx = canvas.getContext("2d");
   if (ctx) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // Riveted brass/slate frame matching Dr. Vance's HUD monitors
-    ctx.fillStyle = "rgba(15, 20, 26, 0.88)";
+    ctx.fillStyle = bgHex;
     ctx.strokeStyle = accentHex;
     ctx.lineWidth = 5;
     ctx.beginPath();
@@ -177,15 +194,14 @@ function createHologramBadgeSprite(
     ctx.fill();
     ctx.stroke();
 
-    // Corner brackets
     ctx.fillStyle = accentHex;
-    ctx.font = "900 25px monospace";
+    ctx.font = "900 24px monospace";
     ctx.textAlign = "center";
     ctx.fillText(topTag, 256, 56);
 
     ctx.fillStyle = "#F8FAFC";
-    ctx.font = "900 34px system-ui, -apple-system, sans-serif";
-    ctx.fillText(title.slice(0, 25), 256, 106);
+    ctx.font = "900 33px system-ui, -apple-system, sans-serif";
+    ctx.fillText(title.slice(0, 26), 256, 106);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -196,23 +212,83 @@ function createHologramBadgeSprite(
     depthTest: false,
   });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(1.82, 0.54, 1);
+  sprite.scale.set(1.85, 0.55, 1);
   return sprite;
 }
 
 /**
- * Builds stylized cel-shaded / toon-outlined 3D table artifacts matching zombie_escape.mp4:
- *
- * For `zombie-outbreak`:
- * - Act 1 (`Cryo-Vial Alpha` @ 0:14–0:19): Heavy ribbed slate cryo-canister with 4 vertical metal guard struts,
- *   frosted icicle crystals under the top rim, neon-green glowing serum, printed "Cryo-Vial Alpha" lightning-bolt label,
- *   and heavy round lab pedestal socket with glowing green ring + cartoon frost puffs.
- * - Act 2 (`Bio-Filter Override Key` @ 0:20–0:21): Ornate vintage brass skeleton key turning inside the riveted slate
- *   circuit lockbox with neon-green electric circuit traces & lightning sparks!
- * - Act 3 (`Mutagen Sequence Chip` @ 0:30–0:36): Dr. Vance's copper-piped steampunk bio-analyzer box with glowing square
- *   circuit chip, analog cream gauges, and a towering 99% POWER glowing GOLDEN DNA DOUBLE-HELIX hologram!
- * - Act 4 (`Containment Zero Clearance` @ 0:37–0:40 / act-4.mp4): Copper-piped brass aerosol dispersal turret firing
- *   swirling golden cure sparkles & celebratory emerald/gold mist!
+ * Helper to build a powder-coated blue steel stillage unit (four corner posts,
+ * flared pyramid stacking feet, solid steel base deck, and optional mesh/solid sides).
+ */
+function createBlueStillageBox(params: {
+  width: number;
+  height: number;
+  depth: number;
+  steelMat: THREE.Material;
+  meshMat?: THREE.Material;
+  solidWalls?: boolean;
+}): THREE.Group {
+  const g = new THREE.Group();
+  const { width, height, depth, steelMat, meshMat, solidWalls } = params;
+
+  // Solid base deck
+  const deck = new THREE.Mesh(
+    new THREE.BoxGeometry(width, 0.06, depth),
+    steelMat,
+  );
+  deck.position.y = 0.08;
+  g.add(deck);
+
+  // 4 square corner posts + flared pyramid stacking feet!
+  const hw = width / 2 - 0.04;
+  const hd = depth / 2 - 0.04;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const post = new THREE.Mesh(
+        new THREE.BoxGeometry(0.065, height, 0.065),
+        steelMat,
+      );
+      post.position.set(sx * hw, height / 2 + 0.08, sz * hd);
+      g.add(post);
+
+      // Flared pyramid stacking footcup
+      const foot = new THREE.Mesh(
+        new THREE.ConeGeometry(0.085, 0.09, 4).rotateY(Math.PI / 4),
+        steelMat,
+      );
+      foot.position.set(sx * hw, 0.045, sz * hd);
+      g.add(foot);
+    }
+  }
+
+  if (solidWalls) {
+    const wallH = height * 0.72;
+    const frontBackGeo = new THREE.BoxGeometry(width - 0.06, wallH, 0.035);
+    const sideGeo = new THREE.BoxGeometry(0.035, wallH, depth - 0.06);
+    for (const sz of [-1, 1]) {
+      const w = new THREE.Mesh(frontBackGeo, steelMat);
+      w.position.set(0, wallH / 2 + 0.1, sz * hd);
+      g.add(w);
+    }
+    for (const sx of [-1, 1]) {
+      const w = new THREE.Mesh(sideGeo, steelMat);
+      w.position.set(sx * hw, wallH / 2 + 0.1, 0);
+      g.add(w);
+    }
+  } else if (meshMat) {
+    const cage = new THREE.Mesh(
+      new THREE.BoxGeometry(width - 0.05, height * 0.82, depth - 0.05),
+      meshMat,
+    );
+    cage.position.y = (height * 0.82) / 2 + 0.1;
+    g.add(cage);
+  }
+
+  return g;
+}
+
+/**
+ * Builds scenario-authentic 3D QR Props across all 6 Story Arcs AND all 4 Acts (24 unique 3D props!).
  */
 function buildStoryArtifactGroup(
   storyId: StoryArcId,
@@ -226,61 +302,70 @@ function buildStoryArtifactGroup(
 } {
   const root = new THREE.Group();
 
-  // Ground shadow disc
-  const shadowGeo = new THREE.CircleGeometry(0.88, 32);
-  shadowGeo.rotateX(-Math.PI / 2);
-  const shadowMesh = new THREE.Mesh(
-    shadowGeo,
-    new THREE.MeshBasicMaterial({
-      color: 0x000000,
-      transparent: true,
-      opacity: 0.42,
-    }),
-  );
-  shadowMesh.position.y = 0.005;
-  root.add(shadowMesh);
-
-  // Stylized dark slate + glowing neon ring pedestal base (matching 0:15 pedestal in zombie_escape.mp4)
   const slateMetalMat = new THREE.MeshStandardMaterial({
     color: 0x2b3640,
     metalness: 0.62,
     roughness: 0.38,
   });
   const darkIronMat = new THREE.MeshStandardMaterial({
-    color: 0x171e24,
-    metalness: 0.7,
-    roughness: 0.35,
+    color: 0x151b22,
+    metalness: 0.72,
+    roughness: 0.34,
   });
   const brassMat = new THREE.MeshStandardMaterial({
-    color: 0xc8963e,
-    metalness: 0.78,
-    roughness: 0.26,
+    color: 0xd4a146,
+    metalness: 0.82,
+    roughness: 0.22,
   });
   const copperMat = new THREE.MeshStandardMaterial({
     color: 0xb86b35,
     metalness: 0.76,
     roughness: 0.28,
   });
-
-  const baseRingMat = new THREE.MeshBasicMaterial({
-    color: accentColor,
-    side: THREE.DoubleSide,
-    transparent: true,
-    opacity: 0.85,
+  const velvetCrimsonMat = new THREE.MeshStandardMaterial({
+    color: 0x5c1124,
+    roughness: 0.88,
+    metalness: 0.05,
   });
+  const darkVelvetMat = new THREE.MeshStandardMaterial({
+    color: 0x161821,
+    roughness: 0.9,
+  });
+
+  const shadowMesh = new THREE.Mesh(
+    new THREE.CircleGeometry(0.9, 32).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({
+      color: 0x000000,
+      transparent: true,
+      opacity: 0.44,
+    }),
+  );
+  shadowMesh.position.y = 0.005;
+  root.add(shadowMesh);
+
   const baseRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.62, 0.73, 48).rotateX(-Math.PI / 2),
-    baseRingMat,
+    new THREE.RingGeometry(
+      0.66,
+      0.76,
+      storyId === "spy-cipher" ? 6 : storyId === "stillageddon" ? 4 : 48,
+    ).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({
+      color: accentColor,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.86,
+    }),
   );
   baseRing.position.y = 0.02;
   root.add(baseRing);
 
   const animCallbacks: Array<(t: number, boost: number) => void> = [];
 
+  // ============================================================================
+  // 1. ZOMBIE OUTBREAK ("Containment Zero")
+  // ============================================================================
   if (storyId === "zombie-outbreak") {
     if (reward.actNumber === 1) {
-      // === ACT 1: EXACT "CRYO-VIAL ALPHA" FROM 0:13–0:19 OF ZOMBIE_ESCAPE.MP4 ===
-      // Heavy industrial cryo-pedestal cradle
       const pedestalBase = new THREE.Mesh(
         new THREE.CylinderGeometry(0.54, 0.64, 0.22, 24),
         slateMetalMat,
@@ -288,9 +373,8 @@ function buildStoryArtifactGroup(
       pedestalBase.position.y = 0.11;
       root.add(pedestalBase);
 
-      // Glowing circular green gauge on front of pedestal (0:16 bottom of vial stand)
       const frontDialRing = new THREE.Mesh(
-        new THREE.TorusGeometry(0.14, 0.026, 12, 28),
+        new THREE.TorusGeometry(0.13, 0.024, 12, 28),
         new THREE.MeshBasicMaterial({ color: 0x4ade80 }),
       );
       frontDialRing.position.set(0, 0.12, 0.57);
@@ -300,47 +384,41 @@ function buildStoryArtifactGroup(
       vialAssembly.position.y = 0.98;
       root.add(vialAssembly);
 
-      // Thick luminous neon-green liquid cylinder
       const neonSerumMat = new THREE.MeshStandardMaterial({
         color: 0x39ff7a,
         emissive: new THREE.Color(0x22e55e),
         emissiveIntensity: 1.05,
         roughness: 0.18,
       });
-      const serumCore = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.35, 0.35, 1.12, 32),
-        neonSerumMat,
+      vialAssembly.add(
+        new THREE.Mesh(
+          new THREE.CylinderGeometry(0.35, 0.35, 1.12, 32),
+          neonSerumMat,
+        ),
+        new THREE.Mesh(
+          new THREE.CylinderGeometry(0.39, 0.39, 1.18, 32),
+          new THREE.MeshPhysicalMaterial({
+            color: 0xd9ffe8,
+            transparent: true,
+            opacity: 0.3,
+            roughness: 0.08,
+            transmission: 0.6,
+          }),
+        ),
       );
-      vialAssembly.add(serumCore);
 
-      // Outer thick glass shell + cartoon dark rim outline silhouette
-      const glassShell = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.39, 0.39, 1.18, 32),
-        new THREE.MeshPhysicalMaterial({
-          color: 0xd9ffe8,
-          transparent: true,
-          opacity: 0.3,
-          roughness: 0.08,
-          transmission: 0.6,
-        }),
-      );
-      vialAssembly.add(glassShell);
-
-      // Exact printed wrap-around "Cryo-Vial Alpha" sticker band with lightning-bolt icon!
-      const labelTex = createCryoVialLabelTexture();
       const labelCyl = new THREE.Mesh(
         new THREE.CylinderGeometry(0.396, 0.396, 0.66, 36, 1, true),
         new THREE.MeshBasicMaterial({
-          map: labelTex,
+          map: createCryoVialLabelTexture(),
           transparent: true,
           side: THREE.DoubleSide,
         }),
       );
-      labelCyl.rotation.y = -Math.PI / 2; // center front label toward camera
+      labelCyl.rotation.y = -Math.PI / 2;
       labelCyl.position.y = 0.02;
       vialAssembly.add(labelCyl);
 
-      // 4 vertical slate-metal guard struts clamping the glass cylinder
       for (let i = 0; i < 4; i++) {
         const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
         const strut = new THREE.Mesh(
@@ -352,29 +430,28 @@ function buildStoryArtifactGroup(
         vialAssembly.add(strut);
       }
 
-      // Heavy tiered slate cryo-cap on top + ribbed valve knob (exact match to 0:15)
       const topFlange = new THREE.Mesh(
         new THREE.CylinderGeometry(0.45, 0.43, 0.15, 24),
         slateMetalMat,
       );
       topFlange.position.y = 0.64;
-      vialAssembly.add(topFlange);
-
       const topCollar = new THREE.Mesh(
         new THREE.CylinderGeometry(0.32, 0.36, 0.14, 20),
         darkIronMat,
       );
       topCollar.position.y = 0.77;
-      vialAssembly.add(topCollar);
-
       const topValve = new THREE.Mesh(
         new THREE.CylinderGeometry(0.2, 0.2, 0.11, 12),
         slateMetalMat,
       );
       topValve.position.y = 0.88;
-      vialAssembly.add(topValve);
+      const botFlange = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.43, 0.46, 0.18, 24),
+        darkIronMat,
+      );
+      botFlange.position.y = -0.64;
+      vialAssembly.add(topFlange, topCollar, topValve, botFlange);
 
-      // Frosted cyan-white icicles hanging off the upper flange! (seen at 0:15–0:18)
       const iceMat = new THREE.MeshStandardMaterial({
         color: 0xdbeafe,
         emissive: new THREE.Color(0x93c5fd),
@@ -388,7 +465,7 @@ function buildStoryArtifactGroup(
           new THREE.ConeGeometry(0.036, len, 6),
           iceMat,
         );
-        icicle.rotation.x = Math.PI; // point downward
+        icicle.rotation.x = Math.PI;
         icicle.position.set(
           Math.cos(ang) * 0.43,
           0.56 - len / 2,
@@ -397,15 +474,6 @@ function buildStoryArtifactGroup(
         vialAssembly.add(icicle);
       }
 
-      // Bottom heavy locking collar
-      const botFlange = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.43, 0.46, 0.18, 24),
-        darkIronMat,
-      );
-      botFlange.position.y = -0.64;
-      vialAssembly.add(botFlange);
-
-      // Cartoon puff clouds of cryo-vapor drifting around the base (0:13–0:15)
       const vaporPuffs: THREE.Mesh[] = [];
       const puffMat = new THREE.MeshStandardMaterial({
         color: 0xd1fae5,
@@ -424,10 +492,7 @@ function buildStoryArtifactGroup(
 
       animCallbacks.push((t, boost) => {
         vialAssembly.position.y = 0.98 + Math.sin(t * 2.0) * 0.045 + boost * 0.16;
-        // Gentle oscillation so the "Cryo-Vial Alpha" front label stays readable while showing 3D depth!
         vialAssembly.rotation.y = Math.sin(t * 0.95) * 0.42 + boost * Math.PI * 2;
-        neonSerumMat.emissiveIntensity = 1.0 + Math.sin(t * 4) * 0.18 + boost * 0.6;
-
         vaporPuffs.forEach((puff, idx) => {
           const ang = t * 0.7 + (idx / 8) * Math.PI * 2;
           const r = 0.48 + Math.sin(t * 1.5 + idx) * 0.08;
@@ -436,24 +501,15 @@ function buildStoryArtifactGroup(
             -0.58 + Math.sin(t * 2 + idx) * 0.08,
             Math.sin(ang) * r,
           );
-          const s = 0.85 + Math.sin(t * 2.4 + idx) * 0.25;
-          puff.scale.setScalar(s);
         });
       });
     } else if (reward.actNumber === 2) {
-      // === ACT 2: ORNATE VINTAGE BRASS SKELETON KEY & GREEN CIRCUIT LOCKBOX (0:20–0:22) ===
       const panelGroup = new THREE.Group();
       panelGroup.position.y = 0.95;
       root.add(panelGroup);
-
-      // Riveted dark-slate circuit box
-      const box = new THREE.Mesh(
-        new THREE.BoxGeometry(1.18, 0.86, 0.34),
-        slateMetalMat,
+      panelGroup.add(
+        new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.86, 0.34), slateMetalMat),
       );
-      panelGroup.add(box);
-
-      // Brass keyhole escutcheon plate in center
       const keyholePlate = new THREE.Mesh(
         new THREE.CylinderGeometry(0.22, 0.24, 0.06, 24).rotateX(Math.PI / 2),
         brassMat,
@@ -461,7 +517,6 @@ function buildStoryArtifactGroup(
       keyholePlate.position.z = 0.18;
       panelGroup.add(keyholePlate);
 
-      // Glowing neon-green circuit traces radiating from keyhole (0:21)
       const traceMat = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
       for (let i = 0; i < 8; i++) {
         const ang = (i / 8) * Math.PI * 2;
@@ -469,102 +524,66 @@ function buildStoryArtifactGroup(
           new THREE.BoxGeometry(0.36, 0.028, 0.02),
           traceMat,
         );
-        trace.position.set(
-          Math.cos(ang) * 0.36,
-          Math.sin(ang) * 0.26,
-          0.185,
-        );
+        trace.position.set(Math.cos(ang) * 0.36, Math.sin(ang) * 0.26, 0.185);
         trace.rotation.z = ang;
         panelGroup.add(trace);
       }
 
-      // Red double-warning triangle badge in top-right corner of box (0:21)
-      const alertScreen = new THREE.Mesh(
-        new THREE.BoxGeometry(0.34, 0.18, 0.03),
-        new THREE.MeshBasicMaterial({ color: 0xef4444 }),
-      );
-      alertScreen.position.set(0.34, 0.25, 0.18);
-      panelGroup.add(alertScreen);
-
-      // Ornate Vintage Brass Skeleton Key hovering & turning in the lock! (0:20)
       const keyGroup = new THREE.Group();
       keyGroup.position.set(0, 0, 0.42);
       panelGroup.add(keyGroup);
-
-      const keyShaft = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.038, 0.038, 0.58, 16).rotateX(Math.PI / 2),
-        brassMat,
+      keyGroup.add(
+        new THREE.Mesh(
+          new THREE.CylinderGeometry(0.038, 0.038, 0.58, 16).rotateX(Math.PI / 2),
+          brassMat,
+        ),
       );
-      keyGroup.add(keyShaft);
-
       const keyBow = new THREE.Mesh(
         new THREE.TorusGeometry(0.16, 0.042, 14, 28),
         brassMat,
       );
       keyBow.position.z = 0.34;
-      keyGroup.add(keyBow);
-
       const keyTeeth = new THREE.Mesh(
         new THREE.BoxGeometry(0.04, 0.15, 0.14),
         brassMat,
       );
       keyTeeth.position.set(0, -0.09, -0.16);
-      keyGroup.add(keyTeeth);
+      keyGroup.add(keyBow, keyTeeth);
 
       animCallbacks.push((t, boost) => {
         panelGroup.position.y = 0.95 + Math.sin(t * 1.9) * 0.05;
         panelGroup.rotation.y = Math.sin(t * 0.8) * 0.35;
         keyGroup.rotation.z = Math.sin(t * 1.8) * 0.65 + boost * Math.PI;
       });
-    } else {
-      // === ACT 3 & ACT 4: DR. VANCE'S COPPER-PIPED STEAMPUNK CONSOLE + GLOWING GOLDEN DNA HELIX (0:31–0:39) ===
+    } else if (reward.actNumber === 3) {
       const consoleGroup = new THREE.Group();
-      consoleGroup.position.y = 0.36;
+      consoleGroup.position.y = 0.34;
       root.add(consoleGroup);
-
-      // Riveted slate analyzer chassis
-      const chassis = new THREE.Mesh(
-        new THREE.BoxGeometry(1.16, 0.54, 0.78),
-        slateMetalMat,
+      consoleGroup.add(
+        new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.52, 0.78), slateMetalMat),
       );
-      consoleGroup.add(chassis);
-
-      // Copper manifold pipes wrapping front & sides (exact match to 0:31–0:35)
       const frontPipe = new THREE.Mesh(
         new THREE.CylinderGeometry(0.042, 0.042, 1.24, 14).rotateZ(Math.PI / 2),
         copperMat,
       );
       frontPipe.position.set(0, -0.14, 0.43);
-      consoleGroup.add(frontPipe);
-
       const topDome = new THREE.Mesh(
         new THREE.CylinderGeometry(0.32, 0.38, 0.12, 24),
         brassMat,
       );
       topDome.position.y = 0.31;
-      consoleGroup.add(topDome);
-
-      // Glowing projector lens on top
-      const isGoldenStage = reward.actNumber === 4;
-      const holoColor = new THREE.Color(isGoldenStage ? 0xfbbf24 : 0xf5c451);
       const lens = new THREE.Mesh(
         new THREE.CircleGeometry(0.27, 28).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: holoColor }),
+        new THREE.MeshBasicMaterial({ color: 0xf5c451 }),
       );
       lens.position.y = 0.375;
-      consoleGroup.add(lens);
-
-      // Front screens: Left green radar scope, Center glowing Mutagen Chip, Right cream analog needle gauge!
-      const radarTex = createSteampunkDialTexture("radar");
-      const gaugeTex = createSteampunkDialTexture("gauge");
+      consoleGroup.add(frontPipe, topDome, lens);
 
       const leftScope = new THREE.Mesh(
         new THREE.PlaneGeometry(0.28, 0.24),
-        new THREE.MeshBasicMaterial({ map: radarTex }),
+        new THREE.MeshBasicMaterial({ map: createSteampunkDialTexture("radar") }),
       );
       leftScope.position.set(-0.36, 0.06, 0.396);
-      consoleGroup.add(leftScope);
-
       const centerChip = new THREE.Mesh(
         new THREE.BoxGeometry(0.22, 0.22, 0.04),
         new THREE.MeshStandardMaterial({
@@ -574,213 +593,816 @@ function buildStoryArtifactGroup(
         }),
       );
       centerChip.position.set(0, 0.04, 0.395);
-      consoleGroup.add(centerChip);
-
       const rightGauge = new THREE.Mesh(
         new THREE.PlaneGeometry(0.28, 0.24),
-        new THREE.MeshBasicMaterial({ map: gaugeTex }),
+        new THREE.MeshBasicMaterial({ map: createSteampunkDialTexture("gauge") }),
       );
       rightGauge.position.set(0.36, 0.06, 0.396);
-      consoleGroup.add(rightGauge);
+      consoleGroup.add(leftScope, centerChip, rightGauge);
 
-      // Round brass pressure gauge sticking out top-right (0:31–0:35)
-      const pressureStem = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.025, 0.025, 0.16, 10),
-        copperMat,
-      );
-      pressureStem.position.set(0.42, 0.34, 0.12);
-      const pressureDial = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.11, 0.11, 0.05, 20).rotateX(Math.PI / 2),
-        brassMat,
-      );
-      pressureDial.position.set(0.42, 0.46, 0.12);
-      consoleGroup.add(pressureStem, pressureDial);
-
-      // Towering Glowing Golden 3D Double-Helix DNA Hologram rising out of the projector! (0:34–0:37)
       const dnaGroup = new THREE.Group();
       dnaGroup.position.y = 1.38;
       root.add(dnaGroup);
-
-      const rungCount = 14;
       const strandSphereGeo = new THREE.SphereGeometry(0.052, 12, 12);
       const dnaGoldMat = new THREE.MeshStandardMaterial({
         color: 0xfde047,
         emissive: new THREE.Color(0xf59e0b),
         emissiveIntensity: 1.1,
-        roughness: 0.15,
       });
-      const dnaEmeraldMat = new THREE.MeshStandardMaterial({
-        color: 0x4ade80,
-        emissive: new THREE.Color(0x10b981),
-        emissiveIntensity: 0.95,
-      });
-
-      for (let i = 0; i < rungCount; i++) {
-        const frac = i / (rungCount - 1) - 0.5;
-        const y = frac * 1.22;
+      for (let i = 0; i < 14; i++) {
+        const frac = i / 13 - 0.5;
+        const y = frac * 1.2;
         const theta = frac * Math.PI * 2.6;
         const r = 0.28;
-
-        const mat =
-          reward.actNumber === 3 && i % 4 === 0 ? dnaEmeraldMat : dnaGoldMat;
-
-        const nodeA = new THREE.Mesh(strandSphereGeo, mat);
+        const nodeA = new THREE.Mesh(strandSphereGeo, dnaGoldMat);
         nodeA.position.set(Math.cos(theta) * r, y, Math.sin(theta) * r);
-
-        const nodeB = new THREE.Mesh(strandSphereGeo, mat);
+        const nodeB = new THREE.Mesh(strandSphereGeo, dnaGoldMat);
         nodeB.position.set(
           Math.cos(theta + Math.PI) * r,
           y,
           Math.sin(theta + Math.PI) * r,
         );
-
         const rung = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.018, 0.018, r * 2, 8).rotateZ(
-            Math.PI / 2,
-          ),
-          mat,
+          new THREE.CylinderGeometry(0.018, 0.018, r * 2, 8).rotateZ(Math.PI / 2),
+          dnaGoldMat,
         );
         rung.position.y = y;
         rung.rotation.y = -theta;
-
         dnaGroup.add(nodeA, nodeB, rung);
       }
 
-      // Swirling golden cure sparkles orbiting the DNA helix (0:35 & Act 4 golden mist!)
-      const sparkCount = 26;
+      animCallbacks.push((t, boost) => {
+        consoleGroup.rotation.y = Math.sin(t * 0.65) * 0.25;
+        dnaGroup.rotation.y = t * 1.65 + boost * 4;
+      });
+    } else {
+      const turret = new THREE.Group();
+      turret.position.y = 0.15;
+      root.add(turret);
+
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.46, 0.56, 0.72, 20),
+        brassMat,
+      );
+      body.position.y = 0.36;
+      const glassCore = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.32, 0.55, 24),
+        new THREE.MeshStandardMaterial({
+          color: 0xfde047,
+          emissive: new THREE.Color(0xf59e0b),
+          emissiveIntensity: 1.2,
+        }),
+      );
+      glassCore.position.y = 0.92;
+      const crown = new THREE.Mesh(
+        new THREE.ConeGeometry(0.4, 0.26, 16),
+        copperMat,
+      );
+      crown.position.y = 1.32;
+      turret.add(body, glassCore, crown);
+
       const sparks: THREE.Mesh[] = [];
-      const sparkGeo = new THREE.SphereGeometry(0.028, 8, 8);
       const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-      for (let i = 0; i < sparkCount; i++) {
-        const sp = new THREE.Mesh(sparkGeo, sparkMat);
-        dnaGroup.add(sp);
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2;
+        const pipe = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.055, 0.055, 0.55, 10),
+          copperMat,
+        );
+        pipe.position.set(Math.cos(ang) * 0.44, 0.85, Math.sin(ang) * 0.44);
+        pipe.rotation.z = Math.cos(ang) * -0.35;
+        pipe.rotation.x = Math.sin(ang) * 0.35;
+        turret.add(pipe);
+      }
+      for (let i = 0; i < 32; i++) {
+        const sp = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), sparkMat);
+        turret.add(sp);
         sparks.push(sp);
       }
 
       animCallbacks.push((t, boost) => {
-        consoleGroup.rotation.y = Math.sin(t * 0.65) * 0.28;
-        dnaGroup.rotation.y = t * 1.65 + boost * 4;
-        dnaGroup.position.y = 1.38 + Math.sin(t * 2.2) * 0.05 + boost * 0.15;
-
+        turret.rotation.y = t * 0.65 + boost * 3;
         sparks.forEach((sp, idx) => {
-          const a = t * 2.1 + idx * 0.55;
-          const rad = 0.42 + (idx % 3) * 0.1 + boost * 0.22;
-          const y = (((t * 0.45 + idx / sparkCount) % 1) - 0.5) * 1.35;
-          sp.position.set(Math.cos(a) * rad, y, Math.sin(a) * rad);
+          const cycle = (t * 0.7 + idx / 32) % 1;
+          const ang = idx * 1.1 + t * 2.2;
+          const r = 0.18 + cycle * 0.75;
+          sp.position.set(Math.cos(ang) * r, 1.2 + cycle * 0.85, Math.sin(ang) * r);
+          sp.scale.setScalar(1.2 - cycle * 0.7);
         });
       });
     }
-  } else if (storyId === "spy-cipher") {
-    const floater = new THREE.Group();
-    floater.position.y = 0.95;
-    root.add(floater);
+  }
 
-    const shardGeo = new THREE.OctahedronGeometry(0.52, 0);
-    shardGeo.scale(0.75, 1.35, 0.75);
-    const shard = new THREE.Mesh(
-      shardGeo,
-      new THREE.MeshStandardMaterial({
-        color: accentColor,
-        emissive: accentColor,
-        emissiveIntensity: 0.45,
-        metalness: 0.75,
-        roughness: 0.18,
-      }),
-    );
-    const wire = new THREE.Mesh(
-      shardGeo.clone().scale(1.16, 1.16, 1.16),
-      new THREE.MeshBasicMaterial({
-        color: secondaryColor,
+  // ============================================================================
+  // 2. SPY ESPIONAGE ("Operation: Midnight Cipher")
+  // ============================================================================
+  else if (storyId === "spy-cipher") {
+    const cyanGlowMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: new THREE.Color(0x38bdf8),
+      emissiveIntensity: 1.0,
+      transparent: true,
+      opacity: 0.9,
+    });
+
+    if (reward.actNumber === 1) {
+      const cushion = new THREE.Mesh(
+        new THREE.BoxGeometry(1.12, 0.18, 0.96),
+        darkVelvetMat,
+      );
+      cushion.position.y = 0.09;
+      root.add(cushion);
+
+      const medallion = new THREE.Group();
+      medallion.position.y = 1.02;
+      root.add(medallion);
+      medallion.add(
+        new THREE.Mesh(
+          new THREE.CylinderGeometry(0.58, 0.58, 0.14, 6).rotateX(Math.PI / 2),
+          brassMat,
+        ),
+        new THREE.Mesh(
+          new THREE.CylinderGeometry(0.47, 0.47, 0.155, 6).rotateX(Math.PI / 2),
+          darkIronMat,
+        ),
+        new THREE.Mesh(
+          new THREE.CylinderGeometry(0.21, 0.21, 0.18, 6).rotateX(Math.PI / 2),
+          cyanGlowMat,
+        ),
+      );
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        const spoke = new THREE.Mesh(
+          new THREE.BoxGeometry(0.24, 0.032, 0.17),
+          cyanGlowMat,
+        );
+        spoke.position.set(Math.cos(ang) * 0.32, Math.sin(ang) * 0.32, 0);
+        spoke.rotation.z = ang;
+        medallion.add(spoke);
+      }
+
+      animCallbacks.push((t, boost) => {
+        medallion.position.y = 1.02 + Math.sin(t * 2.1) * 0.07 + boost * 0.18;
+        medallion.rotation.y = t * 0.95 + boost * 3.5;
+      });
+    } else if (reward.actNumber === 2) {
+      const deck = new THREE.Group();
+      deck.position.y = 0.14;
+      root.add(deck);
+      deck.add(
+        new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.22, 0.68), darkIronMat),
+      );
+      const lens = new THREE.Mesh(
+        new THREE.CircleGeometry(0.2, 24).rotateX(-Math.PI / 2),
+        cyanGlowMat,
+      );
+      lens.position.y = 0.115;
+      deck.add(lens);
+
+      const holoGroup = new THREE.Group();
+      holoGroup.position.y = 0.92;
+      root.add(holoGroup);
+      const wireMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
         wireframe: true,
         transparent: true,
-        opacity: 0.65,
-      }),
-    );
-    const ringA = new THREE.Mesh(
-      new THREE.TorusGeometry(0.64, 0.016, 12, 48),
-      brassMat,
-    );
-    floater.add(shard, wire, ringA);
-    animCallbacks.push((t, boost) => {
-      floater.position.y = 0.95 + Math.sin(t * 2.1) * 0.06 + boost * 0.15;
-      floater.rotation.y = t * 0.9 + boost * 3;
-      ringA.rotation.x = t * 1.2;
-    });
-  } else if (storyId === "time-rift") {
-    const floater = new THREE.Group();
-    floater.position.y = 0.95;
-    root.add(floater);
+        opacity: 0.78,
+      });
+      const mainHall = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.42, 0.52),
+        wireMat,
+      );
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(0.55, 0.28, 4).rotateY(Math.PI / 4),
+        wireMat,
+      );
+      roof.position.y = 0.35;
+      holoGroup.add(mainHall, roof);
 
-    const crystalGeo = new THREE.IcosahedronGeometry(0.46, 0);
-    crystalGeo.scale(0.85, 1.4, 0.85);
-    const crystal = new THREE.Mesh(
-      crystalGeo,
-      new THREE.MeshStandardMaterial({
-        color: accentColor,
-        emissive: secondaryColor,
-        emissiveIntensity: 0.6,
-        metalness: 0.35,
-        roughness: 0.12,
-      }),
-    );
-    const ringA = new THREE.Mesh(
-      new THREE.TorusGeometry(0.66, 0.025, 14, 52),
-      brassMat,
-    );
-    const ringB = new THREE.Mesh(
-      new THREE.TorusGeometry(0.78, 0.018, 14, 52),
-      copperMat,
-    );
-    floater.add(crystal, ringA, ringB);
-    animCallbacks.push((t, boost) => {
-      floater.position.y = 0.95 + Math.sin(t * 2.1) * 0.06 + boost * 0.15;
-      crystal.rotation.y = t * 0.8 + boost * 3;
-      ringA.rotation.x = t * 1.2;
-      ringB.rotation.y = -t * 1.1;
-    });
-  } else {
-    // Grand Heist: Midnight Diamond on velvet/brass pedestal
-    const floater = new THREE.Group();
-    floater.position.y = 0.95;
-    root.add(floater);
+      const orbitRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.68, 0.012, 8, 48).rotateX(Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xe5b85b }),
+      );
+      orbitRing.position.y = 0.44;
+      holoGroup.add(orbitRing);
 
-    const diamondGeo = new THREE.ConeGeometry(0.54, 0.78, 8);
-    diamondGeo.rotateX(Math.PI);
-    const crownGeo = new THREE.CylinderGeometry(0.32, 0.54, 0.26, 8);
-    crownGeo.translate(0, 0.52, 0);
-    const gemMat = new THREE.MeshPhysicalMaterial({
-      color: 0xffe4ec,
-      emissive: accentColor,
-      emissiveIntensity: 0.4,
-      metalness: 0.15,
-      roughness: 0.05,
-      transmission: 0.72,
-      ior: 2.4,
+      animCallbacks.push((t, boost) => {
+        holoGroup.rotation.y = t * 0.6 + boost * 2;
+      });
+    } else if (reward.actNumber === 3) {
+      const cell = new THREE.Group();
+      cell.position.y = 1.02;
+      root.add(cell);
+      const coreCyl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.28, 0.96, 24),
+        cyanGlowMat,
+      );
+      const topCap = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.35, 0.35, 0.18, 24),
+        brassMat,
+      );
+      topCap.position.y = 0.52;
+      const botCap = topCap.clone();
+      botCap.position.y = -0.52;
+      cell.add(coreCyl, topCap, botCap);
+
+      const empRings: THREE.Mesh[] = [];
+      for (let i = 0; i < 3; i++) {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.45, 0.016, 10, 44).rotateX(Math.PI / 2),
+          new THREE.MeshBasicMaterial({
+            color: 0x38bdf8,
+            transparent: true,
+            opacity: 0.75,
+          }),
+        );
+        cell.add(ring);
+        empRings.push(ring);
+      }
+
+      animCallbacks.push((t, boost) => {
+        cell.position.y = 1.02 + Math.sin(t * 2.2) * 0.06;
+        cell.rotation.y = t * 1.1 + boost * 4;
+        empRings.forEach((ring, idx) => {
+          const cycle = (t * 0.8 + idx / 3) % 1;
+          ring.scale.setScalar(0.8 + cycle * 1.35);
+          (ring.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - cycle);
+        });
+      });
+    } else {
+      const briefcase = new THREE.Group();
+      briefcase.position.y = 0.14;
+      root.add(briefcase);
+      const baseCase = new THREE.Mesh(
+        new THREE.BoxGeometry(1.22, 0.18, 0.82),
+        darkIronMat,
+      );
+      const lidCase = new THREE.Mesh(
+        new THREE.BoxGeometry(1.22, 0.78, 0.08),
+        darkIronMat,
+      );
+      lidCase.position.set(0, 0.44, -0.38);
+      lidCase.rotation.x = -0.18;
+      briefcase.add(baseCase, lidCase);
+
+      const masterCrest = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.38, 0),
+        brassMat,
+      );
+      masterCrest.position.set(0, 0.92, 0.05);
+      root.add(masterCrest);
+
+      animCallbacks.push((t, boost) => {
+        briefcase.rotation.y = Math.sin(t * 0.55) * 0.28;
+        masterCrest.rotation.y = t * 1.5 + boost * 4;
+      });
+    }
+  }
+
+  // ============================================================================
+  // 3. TIME RIFT ("The Midnight Anomaly")
+  // ============================================================================
+  else if (storyId === "time-rift") {
+    const cyanCrystalMat = new THREE.MeshStandardMaterial({
+      color: 0x67e8f9,
+      emissive: new THREE.Color(0x8b5cf6),
+      emissiveIntensity: 0.85,
+      metalness: 0.25,
+      roughness: 0.1,
     });
-    const gemGroup = new THREE.Group();
-    gemGroup.add(
-      new THREE.Mesh(diamondGeo, gemMat),
-      new THREE.Mesh(crownGeo, gemMat),
-    );
-    gemGroup.position.y = -0.15;
-    floater.add(gemGroup);
-    animCallbacks.push((t, boost) => {
-      floater.position.y = 0.95 + Math.sin(t * 2.1) * 0.06 + boost * 0.15;
-      floater.rotation.y = t * 0.95 + boost * 3;
+
+    if (reward.actNumber === 1) {
+      const riftGroup = new THREE.Group();
+      riftGroup.position.y = 1.05;
+      root.add(riftGroup);
+      const riftMat = new THREE.MeshBasicMaterial({ color: 0x2e1065 });
+      for (let i = 0; i < 9; i++) {
+        const ang = (i / 9) * Math.PI * 2;
+        const spike = new THREE.Mesh(
+          new THREE.ConeGeometry(0.14, 0.72 + (i % 2) * 0.22, 4),
+          riftMat,
+        );
+        spike.position.set(Math.cos(ang) * 0.35, Math.sin(ang) * 0.35, -0.14);
+        spike.rotation.z = ang - Math.PI / 2;
+        riftGroup.add(spike);
+      }
+      const shardGeo = new THREE.OctahedronGeometry(0.46, 0);
+      shardGeo.scale(0.75, 1.38, 0.75);
+      const shard = new THREE.Mesh(shardGeo, cyanCrystalMat);
+      riftGroup.add(shard);
+      animCallbacks.push((t, boost) => {
+        riftGroup.position.y = 1.05 + Math.sin(t * 2.2) * 0.06 + boost * 0.16;
+        shard.rotation.y = t * 1.3 + boost * 4;
+      });
+    } else if (reward.actNumber === 2) {
+      const pillow = new THREE.Mesh(
+        new THREE.BoxGeometry(1.08, 0.2, 0.94),
+        velvetCrimsonMat,
+      );
+      pillow.position.y = 0.1;
+      root.add(pillow);
+
+      const clockHolo = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.52, 1.52),
+        new THREE.MeshBasicMaterial({
+          map: createRomanClockTexture("#22D3EE"),
+          transparent: true,
+          side: THREE.DoubleSide,
+        }),
+      );
+      clockHolo.position.y = 1.08;
+      root.add(clockHolo);
+
+      const brassGear = new THREE.Group();
+      brassGear.position.set(0, 1.08, 0.08);
+      root.add(brassGear);
+      brassGear.add(
+        new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.055, 12, 36), brassMat),
+      );
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2;
+        const tooth = new THREE.Mesh(
+          new THREE.BoxGeometry(0.08, 0.11, 0.06),
+          brassMat,
+        );
+        tooth.position.set(Math.cos(ang) * 0.42, Math.sin(ang) * 0.42, 0);
+        tooth.rotation.z = ang;
+        brassGear.add(tooth);
+      }
+
+      animCallbacks.push((t, boost) => {
+        brassGear.rotation.z = t * 0.95 + boost * 3;
+        clockHolo.rotation.z = -t * 0.25;
+      });
+    } else if (reward.actNumber === 3) {
+      const caseBase = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.56, 0.56, 0.2, 32),
+        brassMat,
+      );
+      caseBase.position.y = 0.1;
+      root.add(caseBase);
+
+      const armillary = new THREE.Group();
+      armillary.position.y = 0.96;
+      root.add(armillary);
+      const ring1 = new THREE.Mesh(
+        new THREE.TorusGeometry(0.54, 0.028, 12, 48),
+        brassMat,
+      );
+      const ring2 = new THREE.Mesh(
+        new THREE.TorusGeometry(0.42, 0.024, 12, 44),
+        brassMat,
+      );
+      const ring3 = new THREE.Mesh(
+        new THREE.TorusGeometry(0.3, 0.02, 12, 40),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee }),
+      );
+      const coreOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0x67e8f9 }),
+      );
+      armillary.add(ring1, ring2, ring3, coreOrb);
+
+      animCallbacks.push((t, boost) => {
+        ring1.rotation.y = t * 1.1 + boost * 3;
+        ring2.rotation.x = t * 1.45;
+        ring3.rotation.z = -t * 1.8;
+      });
+    } else {
+      const watch = new THREE.Group();
+      watch.position.y = 1.04;
+      root.add(watch);
+      watch.add(
+        new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.07, 16, 48), brassMat),
+      );
+      const dialFace = new THREE.Mesh(
+        new THREE.CircleGeometry(0.48, 36),
+        new THREE.MeshBasicMaterial({
+          map: createRomanClockTexture("#FDE047"),
+          transparent: true,
+          side: THREE.DoubleSide,
+        }),
+      );
+      const minHand = new THREE.Mesh(
+        new THREE.BoxGeometry(0.032, 0.4, 0.03),
+        new THREE.MeshBasicMaterial({ color: 0x67e8f9 }),
+      );
+      minHand.geometry.translate(0, 0.16, 0);
+      minHand.position.z = 0.04;
+      watch.add(dialFace, minHand);
+
+      animCallbacks.push((t, boost) => {
+        watch.rotation.y = Math.sin(t * 0.85) * 0.45 + boost * Math.PI * 2;
+        minHand.rotation.z = -t * 1.8;
+      });
+    }
+  }
+
+  // ============================================================================
+  // 4. GRAND HEIST ("The Velvet Vault")
+  // ============================================================================
+  else if (storyId === "grand-heist") {
+    const goldGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xfde047,
+      emissive: new THREE.Color(0xf59e0b),
+      emissiveIntensity: 0.9,
+      metalness: 0.65,
+      roughness: 0.2,
     });
+
+    if (reward.actNumber === 1) {
+      const spoofer = new THREE.Group();
+      spoofer.position.y = 1.02;
+      root.add(spoofer);
+      spoofer.add(
+        new THREE.Mesh(
+          new THREE.CylinderGeometry(0.56, 0.56, 0.16, 36).rotateX(Math.PI / 2),
+          velvetCrimsonMat,
+        ),
+        new THREE.Mesh(
+          new THREE.TorusGeometry(0.56, 0.055, 14, 48),
+          brassMat,
+        ),
+      );
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        const vein = new THREE.Mesh(
+          new THREE.BoxGeometry(0.32, 0.035, 0.18),
+          goldGlowMat,
+        );
+        vein.position.set(Math.cos(ang) * 0.34, Math.sin(ang) * 0.34, 0);
+        vein.rotation.z = ang;
+        spoofer.add(vein);
+      }
+      animCallbacks.push((t, boost) => {
+        spoofer.rotation.y = Math.sin(t * 0.9) * 0.45;
+        spoofer.rotation.z = t * 0.6 + boost * 3;
+      });
+    } else if (reward.actNumber === 2) {
+      const cryptex = new THREE.Group();
+      cryptex.position.y = 1.02;
+      root.add(cryptex);
+      const drums: THREE.Mesh[] = [];
+      for (let i = 0; i < 5; i++) {
+        const drum = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.28, 0.28, 0.15, 12).rotateZ(Math.PI / 2),
+          brassMat,
+        );
+        drum.position.x = (i - 2) * 0.18;
+        cryptex.add(drum);
+        drums.push(drum);
+      }
+      animCallbacks.push((t, boost) => {
+        cryptex.rotation.y = Math.sin(t * 0.7) * 0.4;
+        drums.forEach((d, idx) => {
+          d.rotation.x = t * (idx % 2 === 0 ? 1.4 : -1.2) + boost * 4;
+        });
+      });
+    } else if (reward.actNumber === 3) {
+      const dialGroup = new THREE.Group();
+      dialGroup.position.y = 1.05;
+      root.add(dialGroup);
+      const bezel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.48, 0.54, 0.18, 36).rotateX(Math.PI / 2),
+        brassMat,
+      );
+      const knob = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.22, 0.28, 20).rotateX(Math.PI / 2),
+        goldGlowMat,
+      );
+      dialGroup.add(bezel, knob);
+      animCallbacks.push((t, boost) => {
+        dialGroup.rotation.y = Math.sin(t * 0.8) * 0.35;
+        knob.rotation.z = Math.sin(t * 2.2) * 1.4 + boost * 4;
+      });
+    } else {
+      const pedestal = new THREE.Mesh(
+        new THREE.BoxGeometry(0.92, 0.36, 0.92),
+        velvetCrimsonMat,
+      );
+      pedestal.position.y = 0.18;
+      root.add(pedestal);
+
+      const diamondGroup = new THREE.Group();
+      diamondGroup.position.y = 0.96;
+      const gemMat = new THREE.MeshPhysicalMaterial({
+        color: 0xe0f2fe,
+        emissive: new THREE.Color(0xfb7185),
+        emissiveIntensity: 0.45,
+        metalness: 0.1,
+        roughness: 0.04,
+        transmission: 0.78,
+        ior: 2.42,
+      });
+      const pavilion = new THREE.Mesh(
+        new THREE.ConeGeometry(0.44, 0.58, 8).rotateX(Math.PI),
+        gemMat,
+      );
+      const crown = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.26, 0.44, 0.2, 8),
+        gemMat,
+      );
+      crown.position.y = 0.39;
+      diamondGroup.add(pavilion, crown);
+      root.add(diamondGroup);
+
+      animCallbacks.push((t, boost) => {
+        diamondGroup.rotation.y = t * 1.15 + boost * 4;
+        diamondGroup.position.y = 0.96 + Math.sin(t * 2.2) * 0.06;
+      });
+    }
+  }
+
+  // ============================================================================
+  // 5. DINO ESCAPE ("Apex Breach")
+  // ============================================================================
+  else if (storyId === "dino-escape") {
+    const amberGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xf59e0b,
+      emissive: new THREE.Color(0xd97706),
+      emissiveIntensity: 0.65,
+      roughness: 0.12,
+      transmission: 0.55,
+      transparent: true,
+      opacity: 0.88,
+    });
+    const radarGreenMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+
+    if (reward.actNumber === 1) {
+      // Act 1: High-Voltage Amber Grid Isolation Key & 10,000V Sparking Insulators
+      const breaker = new THREE.Group();
+      breaker.position.y = 0.92;
+      root.add(breaker);
+
+      breaker.add(
+        new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.48, 0.62), darkIronMat),
+      );
+      for (const side of [-0.28, 0.28]) {
+        const coil = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.11, 0.14, 0.52, 16),
+          amberGlassMat,
+        );
+        coil.position.set(side, 0.48, 0);
+        breaker.add(coil);
+      }
+      const arcBar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.025, 0.025, 0.58, 8).rotateZ(Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a }),
+      );
+      arcBar.position.y = 0.72;
+      breaker.add(arcBar);
+
+      animCallbacks.push((t, boost) => {
+        breaker.rotation.y = Math.sin(t * 0.75) * 0.45 + boost * 3;
+        arcBar.visible = Math.sin(t * 18) > -0.3;
+      });
+    } else if (reward.actNumber === 2) {
+      // Act 2: Seismic Motion Tracker Dish with Sweeping Green Raptor Radar
+      const radar = new THREE.Group();
+      radar.position.y = 0.85;
+      root.add(radar);
+
+      const screen = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.56, 0.58, 0.14, 32),
+        darkIronMat,
+      );
+      screen.rotation.x = 0.55;
+      const sweep = new THREE.Mesh(
+        new THREE.BoxGeometry(0.48, 0.02, 0.04),
+        radarGreenMat,
+      );
+      sweep.geometry.translate(0.22, 0, 0);
+      sweep.position.set(0, 0.08, 0.04);
+      sweep.rotation.x = 0.55;
+      radar.add(screen, sweep);
+
+      // 3 pulsing raptor heat blips
+      for (let i = 0; i < 3; i++) {
+        const blip = new THREE.Mesh(
+          new THREE.SphereGeometry(0.045, 10, 10),
+          new THREE.MeshBasicMaterial({ color: 0xf59e0b }),
+        );
+        blip.position.set((i - 1) * 0.22, 0.14 + (i % 2) * 0.08, 0.12);
+        radar.add(blip);
+      }
+
+      animCallbacks.push((t, boost) => {
+        sweep.rotation.y = t * 2.8 + boost * 4;
+        radar.position.y = 0.85 + Math.sin(t * 2) * 0.05;
+      });
+    } else if (reward.actNumber === 3) {
+      // Act 3: Glowing Prehistoric Amber Sphere Encasing Golden Fossil DNA
+      const amberOrb = new THREE.Group();
+      amberOrb.position.y = 1.05;
+      root.add(amberOrb);
+
+      const sphere = new THREE.Mesh(
+        new THREE.SphereGeometry(0.52, 28, 28),
+        amberGlassMat,
+      );
+      const innerHelix = new THREE.Mesh(
+        new THREE.TorusKnotGeometry(0.2, 0.045, 48, 10),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a }),
+      );
+      amberOrb.add(sphere, innerHelix);
+
+      animCallbacks.push((t, boost) => {
+        amberOrb.position.y = 1.05 + Math.sin(t * 2.1) * 0.06;
+        amberOrb.rotation.y = t * 0.95 + boost * 4;
+      });
+    } else {
+      // Act 4: Sector 9 Master Sonic Recall Beacon Tower
+      const tower = new THREE.Group();
+      tower.position.y = 0.15;
+      root.add(tower);
+
+      const mast = new THREE.Mesh(
+        new THREE.ConeGeometry(0.18, 1.28, 4),
+        slateMetalMat,
+      );
+      mast.position.y = 0.64;
+      const emitter = new THREE.Mesh(
+        new THREE.SphereGeometry(0.18, 18, 18),
+        amberGlassMat,
+      );
+      emitter.position.y = 1.32;
+      tower.add(mast, emitter);
+
+      const sonicRings: THREE.Mesh[] = [];
+      for (let i = 0; i < 3; i++) {
+        const sr = new THREE.Mesh(
+          new THREE.TorusGeometry(0.32, 0.016, 10, 40).rotateX(Math.PI / 2),
+          radarGreenMat,
+        );
+        sr.position.y = 1.32;
+        tower.add(sr);
+        sonicRings.push(sr);
+      }
+
+      animCallbacks.push((t, boost) => {
+        tower.rotation.y = t * 0.7 + boost * 3;
+        sonicRings.forEach((sr, idx) => {
+          const cycle = (t * 0.85 + idx / 3) % 1;
+          sr.scale.setScalar(0.7 + cycle * 2.2);
+        });
+      });
+    }
+  }
+
+  // ============================================================================
+  // 6. STILLAGEDDON ("Powder-Coated Cobalt Blue Steel Stillages & Legendary Hopper")
+  // ============================================================================
+  else {
+    const powderBlueSteelMat = new THREE.MeshStandardMaterial({
+      color: 0x2563eb,
+      emissive: new THREE.Color(0x1d4ed8),
+      emissiveIntensity: 0.28,
+      metalness: 0.62,
+      roughness: 0.28,
+    });
+    const wireMeshCageMat = new THREE.MeshBasicMaterial({
+      color: 0x60a5fa,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.75,
+    });
+    const weldSparkMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+
+    if (reward.actNumber === 1) {
+      // Act 1: Blue Wire-Mesh Stillage Cage (solid steel floor, 4 square posts, flared pyramid feet!)
+      const cage = createBlueStillageBox({
+        width: 1.08,
+        height: 0.82,
+        depth: 0.86,
+        steelMat: powderBlueSteelMat,
+        meshMat: wireMeshCageMat,
+      });
+      cage.position.y = 0.42;
+      root.add(cage);
+
+      animCallbacks.push((t, boost) => {
+        cage.position.y = 0.42 + Math.sin(t * 2.0) * 0.05 + boost * 0.16;
+        cage.rotation.y = t * 0.75 + boost * 3.5;
+      });
+    } else if (reward.actNumber === 2) {
+      // Act 2: Long-Goods Open-Post Blue Steel Bar Rack Stillage
+      const barRack = createBlueStillageBox({
+        width: 1.46,
+        height: 0.68,
+        depth: 0.56,
+        steelMat: powderBlueSteelMat,
+      });
+      // Steel stock bars resting across the cradle
+      for (let i = -1; i <= 1; i++) {
+        const bar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.04, 0.04, 1.56, 12).rotateZ(Math.PI / 2),
+          slateMetalMat,
+        );
+        bar.position.set(0, 0.24, i * 0.13);
+        barRack.add(bar);
+      }
+      barRack.position.y = 0.52;
+      root.add(barRack);
+
+      animCallbacks.push((t, boost) => {
+        barRack.position.y = 0.52 + Math.sin(t * 2.0) * 0.05;
+        barRack.rotation.y = t * 0.7 + boost * 3;
+      });
+    } else if (reward.actNumber === 3) {
+      // Act 3: Four-Tier Stacked Blue Steel Monolith Seated into Flared Pyramid Cups!
+      const monolith = new THREE.Group();
+      monolith.position.y = 0.12;
+      root.add(monolith);
+
+      for (let tier = 0; tier < 4; tier++) {
+        const unit = createBlueStillageBox({
+          width: 0.86,
+          height: 0.36,
+          depth: 0.72,
+          steelMat: powderBlueSteelMat,
+          meshMat: tier === 3 ? wireMeshCageMat : undefined,
+          solidWalls: tier < 3,
+        });
+        unit.position.y = tier * 0.42;
+        monolith.add(unit);
+      }
+
+      animCallbacks.push((t, boost) => {
+        monolith.rotation.y = t * 0.65 + boost * 3;
+      });
+    } else {
+      // Act 4: The Legendary Blue Steel Self-Dumping Hopper (Inverted-Pyramid Funnel + Shower of Golden Sparks!)
+      const hopper = new THREE.Group();
+      hopper.position.y = 0.28;
+      root.add(hopper);
+
+      // Base forklift stillage skid frame
+      const baseFrame = createBlueStillageBox({
+        width: 1.08,
+        height: 0.92,
+        depth: 0.92,
+        steelMat: powderBlueSteelMat,
+      });
+      hopper.add(baseFrame);
+
+      // Inverted-pyramid powder-coated blue steel hopper funnel!
+      const funnel = new THREE.Mesh(
+        new THREE.ConeGeometry(0.72, 0.78, 4).rotateY(Math.PI / 4).rotateX(Math.PI),
+        powderBlueSteelMat,
+      );
+      funnel.position.y = 0.82;
+      const topRim = new THREE.Mesh(
+        new THREE.BoxGeometry(1.06, 0.08, 1.06),
+        powderBlueSteelMat,
+      );
+      topRim.position.y = 1.22;
+      hopper.add(funnel, topRim);
+
+      // Golden welding & celebration sparks showering around the hopper!
+      const sparks: THREE.Mesh[] = [];
+      for (let i = 0; i < 24; i++) {
+        const sp = new THREE.Mesh(
+          new THREE.SphereGeometry(0.036, 8, 8),
+          weldSparkMat,
+        );
+        hopper.add(sp);
+        sparks.push(sp);
+      }
+
+      animCallbacks.push((t, boost) => {
+        hopper.rotation.y = t * 0.78 + boost * 3.5;
+        sparks.forEach((sp, idx) => {
+          const cycle = (t * 0.85 + idx / 24) % 1;
+          const ang = idx * 1.3 + t * 2.4;
+          const r = 0.45 + cycle * 0.55;
+          sp.position.set(
+            Math.cos(ang) * r,
+            1.25 - cycle * 0.95,
+            Math.sin(ang) * r,
+          );
+        });
+      });
+    }
   }
 
   if (withLabel) {
-    const tag =
-      storyId === "zombie-outbreak" && reward.actNumber === 3
-        ? "99% POWER // BIO-03"
-        : `DR. VANCE LAB // ${reward.code}`;
+    const scenarioHeader: Record<StoryArcId, string> = {
+      "zombie-outbreak":
+        reward.actNumber === 3
+          ? "99% POWER // BIO-03"
+          : `CDC LAB // ${reward.code}`,
+      "spy-cipher": `MI6 DEAD-DROP // ${reward.code}`,
+      "time-rift": `CHRONO-ANCHOR // ${reward.code}`,
+      "grand-heist": `VELVET VAULT // ${reward.code}`,
+      "dino-escape": `SECTOR 9 // ${reward.code}`,
+      stillageddon: `FORGE-1 STEEL // ${reward.code}`,
+    };
     const label = createHologramBadgeSprite(
-      storyId === "zombie-outbreak" ? tag : `ARTIFACT // ${reward.code}`,
+      scenarioHeader[storyId],
       reward.name,
       `#${accentColor.getHexString()}`,
     );
-    label.position.set(0, 2.16, 0);
+    label.position.set(0, 2.18, 0);
     root.add(label);
   }
 
@@ -802,27 +1424,15 @@ export function ArTablePropCanvas({
   allCollectedRewards,
   showAllCluster = false,
   markerPose,
-  manualAnchor,
-  gyroTilt,
   synthesizePulse,
 }: ArTablePropCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const latestPoseRef = useRef<ArMarkerPose | null>(markerPose);
-  const latestManualRef = useRef<ManualTableAnchor | null>(manualAnchor);
-  const latestGyroRef = useRef<{ beta: number; gamma: number } | null>(gyroTilt);
   const pulseRef = useRef(0);
 
   useEffect(() => {
     latestPoseRef.current = markerPose;
   }, [markerPose]);
-
-  useEffect(() => {
-    latestManualRef.current = manualAnchor;
-  }, [manualAnchor]);
-
-  useEffect(() => {
-    latestGyroRef.current = gyroTilt;
-  }, [gyroTilt]);
 
   useEffect(() => {
     if (synthesizePulse > 0) {
@@ -853,15 +1463,19 @@ export function ArTablePropCanvas({
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
-    // Warm fairy-light rim + vibrant emerald/gold bounce matching zombie_escape.mp4 lighting!
-    const ambient = new THREE.AmbientLight(0xfff4dc, 1.2);
-    const warmFairyKey = new THREE.DirectionalLight(0xffdfa0, 2.1);
+    const ambient = new THREE.AmbientLight(0xfff4dc, 1.25);
+    const warmFairyKey = new THREE.DirectionalLight(0xffdfa0, 2.15);
     warmFairyKey.position.set(2.8, 4.8, 3.6);
-    const labGlow = new THREE.PointLight(new THREE.Color(accentHex), 2.8, 9);
-    labGlow.position.set(-1.2, 1.1, 1.6);
-    scene.add(ambient, warmFairyKey, labGlow);
+    const scenarioGlow = new THREE.PointLight(
+      new THREE.Color(accentHex),
+      2.8,
+      9,
+    );
+    scenarioGlow.position.set(-1.2, 1.1, 1.6);
+    scene.add(ambient, warmFairyKey, scenarioGlow);
 
     const anchorGroup = new THREE.Group();
+    anchorGroup.visible = false;
     scene.add(anchorGroup);
 
     const accentColor = new THREE.Color(accentHex);
@@ -917,60 +1531,43 @@ export function ArTablePropCanvas({
       const boost = pulseRef.current;
 
       const pose = latestPoseRef.current;
-      const manual = latestManualRef.current;
-      const gyro = latestGyroRef.current;
 
+      // STRICT QR-ONLY TRACKING: 3D hologram materializes ONLY when locked onto a room QR code / AR Coaster!
       if (pose) {
         const worldX = pose.ndcX * 1.45;
         const worldY = pose.ndcY * 1.1 - 0.38;
         const targetScale = Math.min(1.42, Math.max(0.52, pose.scale * 2.85));
 
-        anchorGroup.position.lerp(new THREE.Vector3(worldX, worldY, 0), 0.35);
-        anchorGroup.scale.lerp(
-          new THREE.Vector3(targetScale, targetScale, targetScale),
-          0.35,
-        );
+        if (!anchorGroup.visible) {
+          anchorGroup.position.set(worldX, worldY, 0);
+          anchorGroup.scale.setScalar(targetScale);
+          anchorGroup.visible = true;
+        } else {
+          anchorGroup.position.lerp(new THREE.Vector3(worldX, worldY, 0), 0.38);
+          anchorGroup.scale.lerp(
+            new THREE.Vector3(targetScale, targetScale, targetScale),
+            0.38,
+          );
+        }
+
         anchorGroup.rotation.x = THREE.MathUtils.lerp(
           anchorGroup.rotation.x,
           pose.tiltX * 0.45,
-          0.3,
+          0.32,
         );
         anchorGroup.rotation.z = THREE.MathUtils.lerp(
           anchorGroup.rotation.z,
           pose.rotationZ * 0.35,
-          0.3,
+          0.32,
         );
-        anchorGroup.visible = true;
-      } else if (manual) {
-        const gyroOffsetX = gyro
-          ? THREE.MathUtils.clamp(gyro.gamma / 90, -0.45, 0.45)
-          : 0;
-        const gyroOffsetY = gyro
-          ? THREE.MathUtils.clamp((gyro.beta - 55) / 90, -0.35, 0.35)
-          : 0;
-
-        const targetX = manual.ndcX * 1.25 - gyroOffsetX * 0.55;
-        const targetY = manual.ndcY * 1.0 - 0.34 - gyroOffsetY * 0.45;
-
-        anchorGroup.position.lerp(new THREE.Vector3(targetX, targetY, 0), 0.22);
-        anchorGroup.scale.lerp(new THREE.Vector3(0.94, 0.94, 0.94), 0.22);
-        anchorGroup.rotation.x = THREE.MathUtils.lerp(
-          anchorGroup.rotation.x,
-          0.1,
-          0.2,
-        );
-        anchorGroup.rotation.z = THREE.MathUtils.lerp(
-          anchorGroup.rotation.z,
-          -gyroOffsetX * 0.2,
-          0.2,
-        );
-        anchorGroup.visible = true;
       } else {
         anchorGroup.visible = false;
       }
 
-      for (const fn of animators) {
-        fn(t, boost);
+      if (anchorGroup.visible) {
+        for (const fn of animators) {
+          fn(t, boost);
+        }
       }
 
       renderer.render(scene, camera);

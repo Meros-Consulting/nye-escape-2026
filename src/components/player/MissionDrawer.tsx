@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Box, Lock, X } from "lucide-react";
+import { Lock, QrCode, X } from "lucide-react";
 import { StoryRewardIcon } from "@/components/player/StoryRewardIcon";
 import { getCollectedRewards, getStoryArc } from "@/lib/story-engine";
 import type { StoryArcId, StoryRewardItem } from "@/types/game";
@@ -153,8 +153,8 @@ export function MissionDrawer({
                       color: story.theme.accent,
                     }}
                   >
-                    <Box className="h-3 w-3" />
-                    Project on Table (AR)
+                    <QrCode className="h-3 w-3" />
+                    View on Room QR (AR)
                   </button>
                 )}
               </div>
