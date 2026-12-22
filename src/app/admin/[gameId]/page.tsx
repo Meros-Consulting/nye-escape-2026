@@ -13,7 +13,6 @@ import {
   Clock,
   Copy,
   ExternalLink,
-  Eye,
   ImagePlus,
   LogOut,
   Plus,
@@ -29,7 +28,6 @@ import { resizeRoomPhoto, type ResizedPhoto } from "@/lib/image-resize";
 import { buildGameLobbyUrl, buildRoomEnterUrl } from "@/lib/qr";
 import { getStoryArc } from "@/lib/story-engine";
 import { useAiJobPoller } from "@/lib/use-ai-job-poller";
-import { STORY_AR_PROFILES } from "@/types/ar";
 import type { GameStatus, SeedRoom, SeedTask, StoryArcId } from "@/types/game";
 
 interface AdminOverview {
@@ -1116,59 +1114,6 @@ export default function HostGameConsolePage({
                 <Send className="h-3.5 w-3.5" />
                 Send
               </button>
-            </div>
-
-            {/* One-tap Live AR Party Event Triggers (Zombies outside / Helicopter landing / Temporal Rift) */}
-            <div className="mt-4 border-t border-white/10 pt-3.5">
-              <div className="mb-2 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#E5B85B]">
-                <span className="inline-flex items-center gap-1.5">
-                  <Eye className="h-3.5 w-3.5" />
-                  Live Window AR Party Moments
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBroadcastInput("");
-                    void sendAdminAction(
-                      { action: "broadcast", message: "" },
-                      "Cleared active AR / broadcast alert.",
-                    );
-                  }}
-                  className="text-[10px] font-semibold text-[#98A2B3] hover:text-white"
-                >
-                  Clear Alert
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {(
-                  [
-                    ["zombie-outbreak", "🧟 Zombies Outside"],
-                    ["spy-cipher", "🚁 Chopper Landing"],
-                    ["time-rift", "⏳ Sky Time Rift"],
-                    ["grand-heist", "🚨 Searchlights"],
-                    ["dino-escape", "🦖 Dinos Outside"],
-                    ["stillageddon", "🏗️ Stillageddon"],
-                  ] as const
-                ).map(([arcId, label]) => {
-                  const tagMsg = STORY_AR_PROFILES[arcId].windowHostBroadcastTag;
-                  return (
-                    <button
-                      key={arcId}
-                      type="button"
-                      onClick={() => {
-                        setBroadcastInput(tagMsg);
-                        void sendAdminAction(
-                          { action: "broadcast", message: tagMsg },
-                          `Triggered "${label}" AR window alert on all phones!`,
-                        );
-                      }}
-                      className="rounded-xl border border-white/10 bg-[#1B202C] px-2.5 py-2 text-left text-[11px] font-semibold text-[#F5F7FA] transition hover:border-[#E5B85B]/45"
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
             </div>
           </section>
 

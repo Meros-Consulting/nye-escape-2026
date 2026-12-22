@@ -3,10 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
-  Box,
   ChevronRight,
   DoorOpen,
-  Eye,
   QrCode,
   Sparkles,
   Trophy,
@@ -15,7 +13,6 @@ import { StoryRewardIcon } from "@/components/player/StoryRewardIcon";
 import { StorySceneArt } from "@/components/player/StorySceneArt";
 import { playSound } from "@/lib/audio";
 import { resolveRoomCutscene } from "@/lib/story-engine";
-import type { ArMode } from "@/types/ar";
 import type { StoryArcId, StoryRewardItem } from "@/types/game";
 
 interface StoryCutsceneModalProps {
@@ -32,7 +29,7 @@ interface StoryCutsceneModalProps {
   nextRoomName: string | null;
   nextRoomSubtitle: string | null;
   onContinue: () => void;
-  onLaunchAr?: (mode: ArMode, reward?: StoryRewardItem) => void;
+  onLaunchQrAr?: (reward: StoryRewardItem) => void;
 }
 
 type CutsceneStep = "story" | "reward" | "doorway";
@@ -51,7 +48,7 @@ export function StoryCutsceneModal({
   nextRoomName,
   nextRoomSubtitle,
   onContinue,
-  onLaunchAr,
+  onLaunchQrAr,
 }: StoryCutsceneModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [step, setStep] = useState<CutsceneStep>("story");
@@ -233,35 +230,22 @@ export function StoryCutsceneModal({
               </div>
             </div>
 
-            {onLaunchAr && (
-              <div className="mb-3 grid w-full grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onContinue();
-                    onLaunchAr("table-prop", reward);
-                  }}
-                  className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border bg-[#141821] px-3 text-xs font-bold transition hover:bg-[#1B202C]"
-                  style={{
-                    borderColor: story.theme.badgeBorder,
-                    color: story.theme.accent,
-                  }}
-                >
-                  <Box className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">Place on Table (AR)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onContinue();
-                    onLaunchAr("window-breach", reward);
-                  }}
-                  className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-[#141821] px-3 text-xs font-bold text-[#F5F7FA] transition hover:bg-[#1B202C]"
-                >
-                  <Eye className="h-3.5 w-3.5 shrink-0" style={{ color: story.theme.accent }} />
-                  <span className="truncate">Look Out Window</span>
-                </button>
-              </div>
+            {onLaunchQrAr && (
+              <button
+                type="button"
+                onClick={() => {
+                  onContinue();
+                  onLaunchQrAr(reward);
+                }}
+                className="mb-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border bg-[#141821] px-4 text-xs font-bold transition hover:bg-[#1B202C]"
+                style={{
+                  borderColor: story.theme.badgeBorder,
+                  color: story.theme.accent,
+                }}
+              >
+                <QrCode className="h-3.5 w-3.5 shrink-0" />
+                <span>View on Room QR (AR)</span>
+              </button>
             )}
 
             <button

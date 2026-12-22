@@ -1,3 +1,5 @@
+import { parseRoomQrPayload } from "@/lib/qr";
+
 export interface Point2D {
   x: number;
   y: number;
@@ -23,16 +25,18 @@ export interface ArMarkerPose {
   tiltX: number;
   /** Estimated yaw tilt in radians (foreshortening left vs right edge) */
   tiltY: number;
-  /** Raw payload decoded from the QR coaster / poster */
+  /** Raw payload decoded from the room QR poster or AR coaster */
   payload: string;
-  /** Which pad index (1..4) if scanning an AR coaster, or null for generic QR */
+  /** Which pad index (1..4) if scanning an AR coaster, or null for doorway/room QR */
   padSlot: 1 | 2 | 3 | 4 | null;
+  /** Room slug extracted from either an AR coaster OR a Room Doorway QR poster! */
+  roomSlug: string | null;
 }
 
 export const AR_COASTER_PREFIX = "NYE-AR-PAD:";
 
 /**
- * Builds the QR payload printed on an AR Table Coaster.
+ * Builds the QR payload printed on an AR Room Coaster / Pad.
  * Example: NYE-AR-PAD:1:the-kitchen
  */
 export function buildArCoasterPayload(
@@ -43,9 +47,7 @@ export function buildArCoasterPayload(
 }
 
 /**
- * Parses an AR Table Coaster payload if it matches NYE-AR-PAD:<1..4>,
- * otherwise returns null (note: ANY QR code including doorway posters can still
- * anchor a 3D prop on a surface!).
+ * Parses an AR Coaster payload if it matches NYE-AR-PAD:<1..4>.
  */
 export function parseArCoasterSlot(payload: string): 1 | 2 | 3 | 4 | null {
   const trimmed = payload.trim();
@@ -56,6 +58,21 @@ export function parseArCoasterSlot(payload: string): 1 | 2 | 3 | 4 | null {
     return num as 1 | 2 | 3 | 4;
   }
   return null;
+}
+
+/**
+ * Extracts a roomSlug from either an AR Coaster (`NYE-AR-PAD:1:the-kitchen`)
+ * OR a Room Doorway QR Poster (`/g/<game>/enter/the-kitchen?k=...`).
+ */
+export function parseArMarkerRoomSlug(payload: string): string | null {
+  const trimmed = payload.trim();
+  if (trimmed.startsWith(AR_COASTER_PREFIX)) {
+    const parts = trimmed.slice(AR_COASTER_PREFIX.length).split(":");
+    const slug = parts[1]?.trim();
+    return slug || null;
+  }
+  const doorway = parseRoomQrPayload(trimmed);
+  return doorway?.roomSlug?.trim() || null;
 }
 
 function dist(a: Point2D, b: Point2D): number {
@@ -122,6 +139,7 @@ export function estimatePoseFromQrQuad(
     tiltY: rawTiltY,
     payload,
     padSlot: parseArCoasterSlot(payload),
+    roomSlug: parseArMarkerRoomSlug(payload),
   };
 }
 
@@ -148,5 +166,6 @@ export function lerpMarkerPose(
     tiltY: prev.tiltY + (next.tiltY - prev.tiltY) * t,
     payload: next.payload,
     padSlot: next.padSlot,
+    roomSlug: next.roomSlug,
   };
 }
