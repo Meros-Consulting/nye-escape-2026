@@ -134,6 +134,7 @@ export async function GET(request: Request) {
       .map((t) => ({
         id: t.id,
         roomSlug: r.slug,
+        storyId: isValidStoryArcId(t.story_id) ? t.story_id : null,
         sortOrder: t.sort_order,
         status: t.status,
         title: t.title,

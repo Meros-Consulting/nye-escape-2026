@@ -225,11 +225,24 @@ export async function POST(request: Request) {
       const UUID_RE =
         /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+      const hasScopedStory = body.storyId !== undefined;
+      const scopedStoryId =
+        typeof body.storyId === "string" && isValidStoryArcId(body.storyId)
+          ? body.storyId
+          : null;
+
       // Preserve existing UUIDs so live edits never orphan team_task_progress
-      const { data: existingRows } = await supabase
+      let existingQuery = supabase
         .from("tasks")
         .select("id")
         .eq("room_id", roomId);
+      if (hasScopedStory) {
+        existingQuery =
+          scopedStoryId === null
+            ? existingQuery.is("story_id", null)
+            : existingQuery.eq("story_id", scopedStoryId);
+      }
+      const { data: existingRows } = await existingQuery;
       const existingIds = new Set(
         (existingRows ?? []).map((r) => String(r.id)),
       );
@@ -266,8 +279,14 @@ export async function POST(request: Request) {
           : t.inputType === "digits"
             ? "digits"
             : "text";
+        const taskStoryId = hasScopedStory
+          ? scopedStoryId
+          : typeof t.storyId === "string" && isValidStoryArcId(t.storyId)
+            ? t.storyId
+            : null;
         const row = {
           room_id: roomId,
+          story_id: taskStoryId,
           sort_order: idx + 1,
           status: t.status === "published" ? "published" : "draft",
           title: String(t.title || `Task ${idx + 1}`),
@@ -492,11 +511,15 @@ export async function POST(request: Request) {
           await supabase.from("tasks").insert(
             sourceTasks.map((t) => ({
               room_id: newRoom.id,
+              story_id: t.story_id ?? null,
               sort_order: t.sort_order,
               status: t.status,
               title: t.title,
               prompt: t.prompt,
               input_type: t.input_type,
+              task_type: t.task_type ?? t.input_type ?? "text",
+              task_config: t.task_config ?? null,
+              media_clue: t.media_clue ?? null,
               placeholder: t.placeholder,
               format_hint: t.format_hint,
               accepted_answers: t.accepted_answers,

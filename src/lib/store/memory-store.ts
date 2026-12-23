@@ -200,18 +200,34 @@ export class MemoryGameStore implements GameStore {
     };
   }
 
+  private resolveRoomTasks(
+    tasks: (typeof SEED_ROOMS)[number]["tasks"],
+    storyId: StoryArcId,
+  ) {
+    const published = tasks.filter((t) => t.status === "published");
+    const matching = published.filter((t) => t.storyId === storyId);
+    if (matching.length > 0) {
+      return matching.sort((a, b) => a.sortOrder - b.sortOrder);
+    }
+    const generic = published.filter((t) => !t.storyId);
+    if (generic.length > 0) {
+      return generic.sort((a, b) => a.sortOrder - b.sortOrder);
+    }
+    return published.sort((a, b) => a.sortOrder - b.sortOrder);
+  }
+
   async getTeamState(session: PlayerSession): Promise<TeamPlayState> {
     const team = this.findTeam(session.teamId);
+    const teamStoryId: StoryArcId = isValidStoryArcId(team.storyId)
+      ? team.storyId
+      : DEFAULT_STORY_ID;
     const room = team.currentRoomSlug
       ? SEED_ROOMS.find((r) => r.slug === team.currentRoomSlug) ?? null
       : null;
 
     const demoHintsEnabled = isDemoAnswerHintsEnabled();
     const tasks: PublicTaskState[] = room
-      ? room.tasks
-          .filter((t) => t.status === "published")
-          .sort((a, b) => a.sortOrder - b.sortOrder)
-          .map((t) => {
+      ? this.resolveRoomTasks(room.tasks, teamStoryId).map((t) => {
             const prog = team.progress[t.id];
             const hintsRevealed = prog?.hintsRevealed ?? 0;
             const safeConfig = t.taskConfig
@@ -374,9 +390,12 @@ export class MemoryGameStore implements GameStore {
       prog.solvedBy = session.nickname;
       prog.solvedAt = new Date(nowMs).toISOString();
 
-      const allRoomSolved = room.tasks
-        .filter((t) => t.status === "published")
-        .every((t) => team.progress[t.id]?.solved);
+      const teamStoryId: StoryArcId = isValidStoryArcId(team.storyId)
+        ? team.storyId
+        : DEFAULT_STORY_ID;
+      const allRoomSolved = this.resolveRoomTasks(room.tasks, teamStoryId).every(
+        (t) => team.progress[t.id]?.solved,
+      );
 
       if (allRoomSolved) {
         const newVisited = [...team.visitedRooms, room.slug];

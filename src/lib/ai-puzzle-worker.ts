@@ -165,6 +165,7 @@ export function hydrateDraftPuzzle(
 
 export async function saveHydratedPuzzlesToRoom(params: {
   roomId: string;
+  storyId?: StoryArcId | null;
   mode: "replace_all" | "replace_one" | "append";
   replaceTaskId?: string;
   puzzles: HydratedDraftPuzzle[];
@@ -174,10 +175,11 @@ export async function saveHydratedPuzzlesToRoom(params: {
     throw new Error("Supabase service client is not configured.");
   }
 
-  const { roomId, mode, replaceTaskId, puzzles } = params;
+  const { roomId, storyId = null, mode, replaceTaskId, puzzles } = params;
 
   const toRow = (p: HydratedDraftPuzzle, sortOrder: number) => ({
     room_id: roomId,
+    story_id: storyId,
     sort_order: sortOrder,
     status: "draft" as const,
     title: p.title,
@@ -198,7 +200,7 @@ export async function saveHydratedPuzzlesToRoom(params: {
 
   if (mode === "replace_one" && replaceTaskId && puzzles[0]) {
     const row = toRow(puzzles[0], 1);
-    const { room_id: _r, sort_order: _s, ...updatable } = row;
+    const { room_id: _r, story_id: _st, sort_order: _s, ...updatable } = row;
     const { error: updErr } = await supabase
       .from("tasks")
       .update(updatable)
@@ -211,10 +213,15 @@ export async function saveHydratedPuzzlesToRoom(params: {
   }
 
   if (mode === "append" && puzzles[0]) {
-    const { data: existing } = await supabase
+    let existingQuery = supabase
       .from("tasks")
       .select("sort_order")
       .eq("room_id", roomId);
+    existingQuery =
+      storyId === null
+        ? existingQuery.is("story_id", null)
+        : existingQuery.eq("story_id", storyId);
+    const { data: existing } = await existingQuery;
     const nextOrder =
       Math.max(0, ...(existing ?? []).map((r) => Number(r.sort_order) || 0)) + 1;
     const { error: insErr } = await supabase
@@ -226,10 +233,12 @@ export async function saveHydratedPuzzlesToRoom(params: {
     return;
   }
 
-  const { error: delErr } = await supabase
-    .from("tasks")
-    .delete()
-    .eq("room_id", roomId);
+  let deleteQuery = supabase.from("tasks").delete().eq("room_id", roomId);
+  deleteQuery =
+    storyId === null
+      ? deleteQuery.is("story_id", null)
+      : deleteQuery.eq("story_id", storyId);
+  const { error: delErr } = await deleteQuery;
   if (delErr) {
     throw new Error(`Generated puzzles, but failed to clear old tasks: ${delErr.message}`);
   }
@@ -323,6 +332,7 @@ export async function executePuzzleGenerationJob(
 
     await saveHydratedPuzzlesToRoom({
       roomId: payload.roomId,
+      storyId: payload.storyId ?? null,
       mode: payload.mode,
       replaceTaskId: payload.replaceTaskId,
       puzzles: hydrated,

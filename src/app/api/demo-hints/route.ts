@@ -39,7 +39,7 @@ export async function POST(request: Request) {
 
   const { data: team } = await supabase
     .from("teams")
-    .select("game_id, current_room_slug")
+    .select("game_id, current_room_slug, story_id")
     .eq("id", body.teamId)
     .maybeSingle();
 
@@ -47,25 +47,44 @@ export async function POST(request: Request) {
     return NextResponse.json({ taskHints: {} });
   }
 
-  const { data: room } = await supabase
-    .from("rooms")
-    .select("id, entry_code")
-    .eq("game_id", team.game_id)
-    .eq("slug", team.current_room_slug)
-    .maybeSingle();
+  const [{ data: room }, { data: game }] = await Promise.all([
+    supabase
+      .from("rooms")
+      .select("id, entry_code")
+      .eq("game_id", team.game_id)
+      .eq("slug", team.current_room_slug)
+      .maybeSingle(),
+    supabase
+      .from("games")
+      .select("default_story_id")
+      .eq("id", team.game_id)
+      .maybeSingle(),
+  ]);
 
   if (!room) {
     return NextResponse.json({ taskHints: {} });
   }
 
-  const { data: tasks } = await supabase
+  const { data: allTasks } = await supabase
     .from("tasks")
-    .select("id, input_type, accepted_answers")
+    .select("id, story_id, input_type, accepted_answers")
     .eq("room_id", room.id)
     .eq("status", "published");
 
+  const teamStoryId = (team.story_id || game?.default_story_id || null) as string | null;
+  const defaultStoryId = (game?.default_story_id || null) as string | null;
+  const rows = allTasks ?? [];
+  const tasks =
+    (teamStoryId && rows.some((r) => r.story_id === teamStoryId)
+      ? rows.filter((r) => r.story_id === teamStoryId)
+      : rows.some((r) => r.story_id === null)
+        ? rows.filter((r) => r.story_id === null)
+        : defaultStoryId && rows.some((r) => r.story_id === defaultStoryId)
+          ? rows.filter((r) => r.story_id === defaultStoryId)
+          : rows);
+
   const taskHints: Record<string, string> = {};
-  for (const t of tasks ?? []) {
+  for (const t of tasks) {
     const hint = pickDemoAnswerHint(
       t.accepted_answers as string[] | null,
       t.input_type as TaskInputType,

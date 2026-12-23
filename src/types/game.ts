@@ -175,6 +175,7 @@ export interface HintItem {
 export interface SeedTask {
   id: string;
   roomSlug: string;
+  storyId?: StoryArcId | null;
   sortOrder: number;
   status: "draft" | "published";
   title: string;
@@ -215,6 +216,7 @@ export interface PlayerSession {
 
 export interface PublicTaskState {
   id: string;
+  storyId?: StoryArcId | null;
   sortOrder: number;
   title: string;
   prompt: string;

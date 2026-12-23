@@ -98,6 +98,8 @@ export default function HostGameConsolePage({
   >({});
   const [photoBusy, setPhotoBusy] = useState(false);
   const [hostNotes, setHostNotes] = useState("");
+  const [selectedTaskStoryId, setSelectedTaskStoryId] =
+    useState<StoryArcId>("zombie-outbreak");
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
 
@@ -140,6 +142,9 @@ export default function HostGameConsolePage({
     const data = (await res.json()) as AdminOverview;
     setOverview(data);
     setRoomsDraft(data.rooms);
+    if (data.game.defaultStoryId) {
+      setSelectedTaskStoryId((prev) => prev || data.game.defaultStoryId!);
+    }
     setSelectedSlug((prev) =>
       prev && data.rooms.some((r) => r.slug === prev)
         ? prev
@@ -162,6 +167,16 @@ export default function HostGameConsolePage({
 
   const activeRoom =
     roomsDraft.find((r) => r.slug === selectedSlug) ?? roomsDraft[0] ?? null;
+
+  const activeRoomTasks = activeRoom
+    ? (() => {
+        const forStory = activeRoom.tasks.filter(
+          (t) => t.storyId === selectedTaskStoryId,
+        );
+        if (forStory.length > 0) return forStory;
+        return activeRoom.tasks.filter((t) => !t.storyId);
+      })()
+    : [];
 
   useEffect(() => {
     if (!activeRoom || !overview) return;
@@ -322,6 +337,7 @@ export default function HostGameConsolePage({
               roomName: activeRoom.name,
               roomSubtitle: activeRoom.subtitle,
               hostNotes,
+              storyId: selectedTaskStoryId,
               autoSave: true,
               photoUrls: storedPhotoUrls,
             }
@@ -329,7 +345,7 @@ export default function HostGameConsolePage({
               roomName: activeRoom.name,
               roomSubtitle: activeRoom.subtitle,
               hostNotes,
-              storyId: overview?.game.defaultStoryId,
+              storyId: selectedTaskStoryId,
               images: localPhotos.map((p) => ({
                 mimeType: p.mimeType,
                 base64Data: p.base64Data,
@@ -442,7 +458,7 @@ export default function HostGameConsolePage({
 
   const toggleTaskPublished = (taskId: string) => {
     if (!activeRoom) return;
-    const updatedTasks = activeRoom.tasks.map((t) =>
+    const updatedAllTasks = activeRoom.tasks.map((t) =>
       t.id === taskId
         ? {
             ...t,
@@ -452,9 +468,16 @@ export default function HostGameConsolePage({
           }
         : t,
     );
+    const scopedTasks = updatedAllTasks.filter(
+      (t) => t.storyId === selectedTaskStoryId,
+    );
+    const tasksToSave =
+      scopedTasks.length > 0
+        ? scopedTasks
+        : updatedAllTasks.filter((t) => !t.storyId);
     setRoomsDraft((prev) =>
       prev.map((r) =>
-        r.slug === activeRoom.slug ? { ...r, tasks: updatedTasks } : r,
+        r.slug === activeRoom.slug ? { ...r, tasks: updatedAllTasks } : r,
       ),
     );
     if (overview?.mode === "supabase") {
@@ -462,7 +485,8 @@ export default function HostGameConsolePage({
         {
           action: "save_room_tasks",
           roomId: activeRoom.id,
-          tasks: updatedTasks,
+          storyId: scopedTasks.length > 0 ? selectedTaskStoryId : null,
+          tasks: tasksToSave,
         },
         `Updated publish status for ${activeRoom.name}.`,
       );
@@ -780,9 +804,14 @@ export default function HostGameConsolePage({
                     {
                       action: "save_room_tasks",
                       roomId: activeRoom.id,
-                      tasks: activeRoom.tasks,
+                      storyId: activeRoom.tasks.some(
+                        (t) => t.storyId === selectedTaskStoryId,
+                      )
+                        ? selectedTaskStoryId
+                        : null,
+                      tasks: activeRoomTasks,
                     },
-                    `Saved ${activeRoom.tasks.length} tasks for ${activeRoom.name}.`,
+                    `Saved ${activeRoomTasks.length} tasks for ${activeRoom.name}.`,
                   )
                 }
                 className="btn-gold h-10 rounded-xl px-4 text-xs font-bold"
@@ -916,16 +945,39 @@ export default function HostGameConsolePage({
 
             {/* Room Tasks List */}
             <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold uppercase tracking-widest text-[#667085]">
-                  Room Tasks ({activeRoom.tasks.length})
+                  Room Tasks ({activeRoomTasks.length})
                 </span>
                 <span className="text-xs text-[#98A2B3]">
                   Edit accepted answers (comma-separated) live
                 </span>
               </div>
 
-              {activeRoom.tasks.map((task, idx) => (
+              <div className="flex flex-wrap gap-1.5">
+                {STORY_ARC_LIST.map((arc) => {
+                  const count = activeRoom.tasks.filter(
+                    (t) => t.storyId === arc.id,
+                  ).length;
+                  const active = selectedTaskStoryId === arc.id;
+                  return (
+                    <button
+                      key={arc.id}
+                      type="button"
+                      onClick={() => setSelectedTaskStoryId(arc.id)}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                        active
+                          ? "border-[#E5B85B]/60 bg-[#E5B85B]/15 text-[#E5B85B]"
+                          : "border-white/10 bg-[#141821] text-[#98A2B3] hover:border-white/25 hover:text-[#F5F7FA]"
+                      }`}
+                    >
+                      {arc.shortTitle} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+
+              {activeRoomTasks.map((task, idx) => (
                 <div
                   key={task.id}
                   className="rounded-2xl border border-white/10 bg-[#141821] p-4"
