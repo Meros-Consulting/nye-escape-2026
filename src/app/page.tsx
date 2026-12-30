@@ -209,8 +209,8 @@ export default function JoinViaCodeLandingPage() {
                       e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""),
                     )
                   }
-                  placeholder={isSoloDemo ? "DEMO26" : "ABC123"}
-                  className="font-mono-tabular h-14 w-full rounded-2xl border border-white/12 bg-[#1B202C] px-4 text-center text-xl font-bold tracking-[0.25em] text-[#F5F7FA] placeholder:text-[#667085] focus:border-[#E5B85B] focus:outline-none focus:ring-4 focus:ring-[#E5B85B]/15"
+                  placeholder={isSoloDemo ? "e.g. DEMO26" : "e.g. ABC123"}
+                  className="font-mono-tabular h-14 w-full rounded-2xl border border-white/12 bg-[#1B202C] px-4 text-center text-xl font-bold tracking-[0.25em] text-[#F5F7FA] placeholder:text-base placeholder:font-normal placeholder:tracking-normal placeholder:text-[#667085]/70 focus:border-[#E5B85B] focus:outline-none focus:ring-4 focus:ring-[#E5B85B]/15"
                 />
               </div>
 

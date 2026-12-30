@@ -469,24 +469,70 @@ export default function HostGameConsolePage({
     }
   };
 
-  const updateTaskAnswers = (taskId: string, csv: string) => {
+  const updateTask = (taskId: string, patch: Partial<SeedTask>) => {
     if (!activeRoom) return;
-    const list = csv
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
     setRoomsDraft((prev) =>
       prev.map((r) =>
         r.slug === activeRoom.slug
           ? {
               ...r,
               tasks: r.tasks.map((t) =>
-                t.id === taskId ? { ...t, acceptedAnswers: list } : t,
+                t.id === taskId ? { ...t, ...patch } : t,
               ),
             }
           : r,
       ),
     );
+  };
+
+  const deleteTask = (taskId: string) => {
+    if (!activeRoom) return;
+    setRoomsDraft((prev) =>
+      prev.map((r) =>
+        r.slug === activeRoom.slug
+          ? { ...r, tasks: r.tasks.filter((t) => t.id !== taskId) }
+          : r,
+      ),
+    );
+  };
+
+  const addManualTask = () => {
+    if (!activeRoom) return;
+    const nextIdx = activeRoom.tasks.length + 1;
+    const newTask: SeedTask = {
+      id: `manual-${activeRoom.slug}-${Date.now()}`,
+      roomSlug: activeRoom.slug,
+      sortOrder: nextIdx,
+      status: "draft",
+      title: `${activeRoom.name} Clue ${nextIdx}`,
+      prompt: "",
+      inputType: "text",
+      placeholder: "Type answer",
+      formatHint: "Word or number",
+      acceptedAnswers: [],
+      answerParts: [],
+      hints: [
+        { tier: 1, text: "Look around eye level.", penaltySeconds: 0 },
+        { tier: 2, text: "Check near the main focal point.", penaltySeconds: 30 },
+        { tier: 3, text: "Ask the host for a nudge.", penaltySeconds: 60 },
+      ],
+      physicalDependencies: [],
+    };
+    setRoomsDraft((prev) =>
+      prev.map((r) =>
+        r.slug === activeRoom.slug
+          ? { ...r, tasks: [...r.tasks, newTask] }
+          : r,
+      ),
+    );
+  };
+
+  const updateTaskAnswers = (taskId: string, csv: string) => {
+    const list = csv
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    updateTask(taskId, { acceptedAnswers: list });
   };
 
   const sendAdminAction = async (
@@ -550,26 +596,26 @@ export default function HostGameConsolePage({
   return (
     <div className="flex min-h-dvh flex-col bg-[#0C0E13] text-[#F5F7FA]">
       {/* Top Admin Header */}
-      <header className="sticky top-0 z-20 border-b border-white/10 bg-[#141821]/90 px-6 py-3.5 backdrop-blur">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+      <header className="sticky top-0 z-20 border-b border-white/10 bg-[#141821]/95 px-4 py-2.5 backdrop-blur sm:px-6 sm:py-3">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
             <Link
               href="/admin"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#1B202C] text-[#98A2B3] hover:text-white"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#1B202C] text-[#98A2B3] hover:text-white sm:h-9 sm:w-9"
               title="All Escapes"
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E5B85B]/40 bg-[#E5B85B]/15 text-[#E5B85B]">
+            <div className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E5B85B]/40 bg-[#E5B85B]/15 text-[#E5B85B] sm:flex">
               <Sparkles className="h-4 w-4" />
             </div>
-            <div>
-              <div className="text-sm font-bold tracking-tight">
+            <div className="min-w-0">
+              <div className="truncate text-sm font-bold tracking-tight">
                 {overview.game.title}
               </div>
               <div className="flex items-center gap-2 text-[11px] text-[#98A2B3]">
-                <span>
-                  Game Code:{" "}
+                <span className="whitespace-nowrap">
+                  Code:{" "}
                   <strong className="font-mono-tabular text-[#E5B85B]">
                     {overview.game.joinCode || "—"}
                   </strong>
@@ -578,17 +624,17 @@ export default function HostGameConsolePage({
                 <button
                   type="button"
                   onClick={() => void handleCopyGuestLink()}
-                  className="inline-flex items-center gap-1 text-[#98A2B3] hover:text-white"
+                  className="inline-flex items-center gap-1 whitespace-nowrap text-[#98A2B3] hover:text-white"
                 >
                   {copiedLink ? (
                     <>
                       <Check className="h-3 w-3 text-[#34D399]" />
-                      Copied Guest Link
+                      Copied
                     </>
                   ) : (
                     <>
                       <Copy className="h-3 w-3" />
-                      Copy Guest Link
+                      Guest Link
                     </>
                   )}
                 </button>
@@ -596,10 +642,34 @@ export default function HostGameConsolePage({
             </div>
           </div>
 
-          <nav className="flex items-center gap-1 rounded-xl border border-white/10 bg-[#0C0E13] p-1">
+          <div className="flex items-center gap-2 lg:order-3">
+            <span className="hidden items-center gap-1.5 rounded-full bg-[#34D399]/15 px-3 py-1.5 text-xs font-semibold text-[#34D399] xl:inline-flex">
+              <Unlock className="h-3.5 w-3.5" />
+              {overview.host?.email || "Host"}
+            </span>
+            <Link
+              href={`/g/${overview.game.slug}/leaderboard`}
+              target="_blank"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/10 bg-[#1B202C] px-2.5 text-xs font-semibold text-[#F5F7FA] hover:border-white/20 sm:h-9 sm:px-3"
+            >
+              <span className="hidden sm:inline">Open TV Cast</span>
+              <span className="sm:hidden">TV</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </Link>
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              aria-label="Sign out"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#1B202C] text-[#98A2B3] hover:text-white sm:h-9 sm:w-9"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+
+          <nav className="scrollbar-dark flex w-full items-center gap-1 overflow-x-auto rounded-xl border border-white/10 bg-[#0C0E13] p-1 lg:order-2 lg:w-auto">
             {(
               [
-                ["rooms", "Rooms & AI Puzzles"],
+                ["rooms", "Rooms & Clues"],
                 ["live", "Live Control"],
                 ["check", "Pre-Game Check"],
               ] as const
@@ -608,7 +678,7 @@ export default function HostGameConsolePage({
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+                className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:px-3.5 sm:py-2 ${
                   tab === id
                     ? "bg-[#1B202C] text-white"
                     : "text-[#98A2B3] hover:text-white"
@@ -619,40 +689,17 @@ export default function HostGameConsolePage({
             ))}
             <Link
               href={`/admin/${gameId}/build`}
-              className="rounded-lg px-3.5 py-2 text-xs font-semibold text-[#E5B85B] hover:bg-white/5"
+              className="shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold text-[#E5B85B] hover:bg-white/5 sm:px-3.5 sm:py-2"
             >
               Build Wizard
             </Link>
             <Link
               href={`/admin/${gameId}/posters`}
-              className="rounded-lg px-3.5 py-2 text-xs font-semibold text-[#98A2B3] hover:text-white"
+              className="shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold text-[#98A2B3] hover:text-white sm:px-3.5 sm:py-2"
             >
               Print Pack
             </Link>
           </nav>
-
-          <div className="flex items-center gap-2.5">
-            <span className="hidden items-center gap-1.5 rounded-full bg-[#34D399]/15 px-3 py-1.5 text-xs font-semibold text-[#34D399] sm:inline-flex">
-              <Unlock className="h-3.5 w-3.5" />
-              {overview.host?.email || "Host"}
-            </span>
-            <Link
-              href={`/g/${overview.game.slug}/leaderboard`}
-              target="_blank"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-[#1B202C] px-3 text-xs font-semibold text-[#F5F7FA] hover:border-white/20"
-            >
-              Open TV Cast
-              <ExternalLink className="h-3.5 w-3.5" />
-            </Link>
-            <button
-              type="button"
-              onClick={() => void handleLogout()}
-              aria-label="Sign out"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#1B202C] text-[#98A2B3] hover:text-white"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
-          </div>
         </div>
       </header>
 
@@ -665,8 +712,48 @@ export default function HostGameConsolePage({
       {/* TAB 1: Rooms & AI Puzzles */}
       {tab === "rooms" && activeRoom && (
         <div className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 lg:grid-cols-[260px_1fr_360px]">
-          {/* Left Sidebar: 4 Rooms */}
-          <aside className="border-b border-white/10 bg-[#10131A]/60 p-5 lg:border-b-0 lg:border-r">
+          {/* Mobile Compact Room Switcher (keeps active room & clues above the fold on phones) */}
+          <div className="border-b border-white/10 bg-[#10131A]/80 px-4 py-3 lg:hidden">
+            <div className="scrollbar-dark flex items-center gap-2 overflow-x-auto pb-1">
+              {roomsDraft.map((room) => {
+                const isSelected = room.slug === activeRoom.slug;
+                const publishedCount = room.tasks.filter(
+                  (t) => t.status === "published",
+                ).length;
+                return (
+                  <button
+                    key={room.slug}
+                    type="button"
+                    onClick={() => {
+                      setSelectedSlug(room.slug);
+                      setAiError(null);
+                    }}
+                    className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-left transition ${
+                      isSelected
+                        ? "border-[#E5B85B]/60 bg-[#1B202C]"
+                        : "border-white/10 bg-[#141821]"
+                    }`}
+                  >
+                    <span className="whitespace-nowrap text-xs font-bold text-[#F5F7FA]">
+                      {room.name}
+                    </span>
+                    <span
+                      className={`font-mono-tabular shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                        publishedCount > 0
+                          ? "bg-[#34D399]/15 text-[#34D399]"
+                          : "bg-white/8 text-[#98A2B3]"
+                      }`}
+                    >
+                      {publishedCount > 0 ? `${publishedCount} live` : "Draft"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Left Sidebar: Desktop Room List */}
+          <aside className="hidden border-r border-white/10 bg-[#10131A]/60 p-5 lg:block">
             <div className="mb-3 px-2 text-[11px] font-bold uppercase tracking-widest text-[#667085]">
               House Rooms ({roomsDraft.length})
             </div>
@@ -684,23 +771,23 @@ export default function HostGameConsolePage({
                       setSelectedSlug(room.slug);
                       setAiError(null);
                     }}
-                    className={`flex items-center justify-between rounded-2xl border px-3.5 py-3 text-left transition ${
+                    className={`flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-3 text-left transition ${
                       isSelected
                         ? "border-[#E5B85B]/40 bg-[#141821]"
                         : "border-transparent hover:bg-white/[0.03]"
                     }`}
                   >
-                    <div>
-                      <div className="text-sm font-semibold text-[#F5F7FA]">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-[#F5F7FA]">
                         {room.name}
                       </div>
-                      <div className="text-xs text-[#98A2B3]">
+                      <div className="truncate text-xs text-[#98A2B3]">
                         {room.subtitle ? `${room.subtitle} · ` : ""}PIN{" "}
                         {room.entryCode}
                       </div>
                     </div>
                     <span
-                      className={`font-mono-tabular rounded-full px-2 py-0.5 text-[11px] ${
+                      className={`font-mono-tabular shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] ${
                         publishedCount > 0
                           ? "bg-[#34D399]/15 text-[#34D399]"
                           : "bg-white/5 text-[#98A2B3]"
@@ -724,7 +811,7 @@ export default function HostGameConsolePage({
               <button
                 type="submit"
                 disabled={!newRoomName.trim() || addingRoom}
-                className="flex h-9 items-center gap-1 rounded-xl border border-[#E5B85B]/35 bg-[#E5B85B]/15 px-2.5 text-xs font-semibold text-[#E5B85B] hover:bg-[#E5B85B]/25 disabled:opacity-50"
+                className="flex h-9 shrink-0 items-center gap-1 rounded-xl border border-[#E5B85B]/35 bg-[#E5B85B]/15 px-2.5 text-xs font-semibold text-[#E5B85B] hover:bg-[#E5B85B]/25 disabled:opacity-50"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add
@@ -762,7 +849,7 @@ export default function HostGameConsolePage({
           </aside>
 
           {/* Center: Gemini Photo Puzzle Drafter + Tasks */}
-          <main className="flex flex-col gap-6 p-6">
+          <main className="flex flex-col gap-5 p-4 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h1 className="text-2xl font-bold tracking-tight">
@@ -916,13 +1003,23 @@ export default function HostGameConsolePage({
 
             {/* Room Tasks List */}
             <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-widest text-[#667085]">
-                  Room Tasks ({activeRoom.tasks.length})
-                </span>
-                <span className="text-xs text-[#98A2B3]">
-                  Edit accepted answers (comma-separated) live
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-widest text-[#667085]">
+                    Room Clues ({activeRoom.tasks.length})
+                  </span>
+                  <span className="ml-2 hidden text-xs text-[#98A2B3] sm:inline">
+                    Edit titles, prompts, and accepted answers live
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={addManualTask}
+                  className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5B85B]/35 bg-[#E5B85B]/10 px-3 text-xs font-bold text-[#F5E0A8] transition hover:bg-[#E5B85B]/20"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Manual Clue
+                </button>
               </div>
 
               {activeRoom.tasks.map((task, idx) => (
@@ -930,13 +1027,25 @@ export default function HostGameConsolePage({
                   key={task.id}
                   className="rounded-2xl border border-white/10 bg-[#141821] p-4"
                 >
-                  <div className="mb-2 flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
-                      <span className="font-mono-tabular flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-[#1B202C] text-xs font-bold text-[#E5B85B]">
-                        0{idx + 1}
-                      </span>
-                      <h3 className="text-sm font-bold">{task.title}</h3>
-                    </div>
+                  {/* Row 1: Number + Editable Title */}
+                  <div className="mb-2 flex items-center gap-2">
+                    <span className="font-mono-tabular flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#1B202C] text-xs font-bold text-[#E5B85B]">
+                      {String(idx + 1).padStart(2, "0")}
+                    </span>
+                    <input
+                      type="text"
+                      aria-label={`Clue ${idx + 1} title`}
+                      value={task.title}
+                      onChange={(e) =>
+                        updateTask(task.id, { title: e.target.value })
+                      }
+                      placeholder="Clue title..."
+                      className="h-8 min-w-0 flex-1 rounded-lg border border-white/8 bg-[#0C0E13]/60 px-2.5 text-sm font-bold text-[#F5F7FA] focus:border-[#E5B85B] focus:bg-[#0C0E13] focus:outline-none"
+                    />
+                  </div>
+
+                  {/* Row 2: Publish toggle + Delete */}
+                  <div className="mb-2.5 flex items-center justify-between gap-2">
                     <button
                       type="button"
                       onClick={() => toggleTaskPublished(task.id)}
@@ -950,11 +1059,25 @@ export default function HostGameConsolePage({
                         ? "Published ✓"
                         : "Draft · Tap to Publish"}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteTask(task.id)}
+                      aria-label="Delete clue"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#98A2B3] hover:bg-white/5 hover:text-[#FCA5A5]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
 
-                  <p className="mb-3 text-xs leading-relaxed text-[#98A2B3]">
-                    {task.prompt}
-                  </p>
+                  <textarea
+                    rows={3}
+                    value={task.prompt}
+                    onChange={(e) =>
+                      updateTask(task.id, { prompt: e.target.value })
+                    }
+                    placeholder="Write the puzzle prompt guests will read..."
+                    className="textarea-autogrow scrollbar-dark mb-3 min-h-[72px] w-full rounded-xl border border-white/10 bg-[#0C0E13] p-3 text-xs leading-relaxed text-[#CBD5E1] focus:border-[#E5B85B] focus:outline-none"
+                  />
 
                   <div className="flex flex-col gap-1.5">
                     <label className="text-[10px] font-semibold uppercase tracking-wider text-[#667085]">

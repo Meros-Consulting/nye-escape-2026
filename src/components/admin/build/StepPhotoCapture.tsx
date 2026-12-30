@@ -5,12 +5,16 @@ import {
   AlertTriangle,
   Camera,
   Check,
+  ChevronDown,
+  ChevronUp,
   Expand,
   ImagePlus,
+  ListChecks,
   Loader2,
   Plus,
   RefreshCw,
   Save,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   X,
@@ -88,11 +92,14 @@ export function StepPhotoCapture({
   const [aiStage, setAiStage] = useState("");
   const [dirtyRoomSlugs, setDirtyRoomSlugs] = useState<Record<string, boolean>>({});
   const [savingTasks, setSavingTasks] = useState(false);
+  const [mobilePane, setMobilePane] = useState<"photos" | "clues">("photos");
+  const [tuningOpen, setTuningOpen] = useState(false);
 
   const { jobsByRoom, trackJob } = useAiJobPoller({
     onCompleted: async (info) => {
       await onReloadOverview();
       setDirtyRoomSlugs((prev) => ({ ...prev, [info.roomSlug]: false }));
+      setMobilePane("clues");
       onNotice(
         info.mode === "replace_one"
           ? `Swapped clue in ${info.roomName} with a fresh AI idea${info.model ? ` (${info.model})` : ""}.`
@@ -324,6 +331,7 @@ export function StepPhotoCapture({
       if (data.savedToDb) {
         await onReloadOverview();
         setDirtyRoomSlugs((prev) => ({ ...prev, [activeRoom.slug]: false }));
+        setMobilePane("clues");
         onNotice(
           `Generated & saved ${data.puzzles.length} clues for ${activeRoom.name}. Review the answers below!`,
         );
@@ -354,6 +362,7 @@ export function StepPhotoCapture({
           ),
         );
         setDirtyRoomSlugs((prev) => ({ ...prev, [activeRoom.slug]: true }));
+        setMobilePane("clues");
         onNotice(
           `Generated ${drafted.length} clues for ${activeRoom.name}. Check each answer below.`,
         );
@@ -529,6 +538,7 @@ export function StepPhotoCapture({
       ),
     );
     setDirtyRoomSlugs((prev) => ({ ...prev, [activeRoom.slug]: true }));
+    setMobilePane("clues");
   };
 
   const handleSaveEdits = async () => {
@@ -541,10 +551,13 @@ export function StepPhotoCapture({
     }
   };
 
+  const currentDifficultyLabel =
+    DIFFICULTY_OPTIONS.find((opt) => opt.id === difficulty)?.label ?? "Party Casual";
+
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       {/* Room Walk Progress Strip */}
-      <section className="rounded-2xl border border-white/10 bg-[#141821] p-3.5">
+      <section className="rounded-2xl border border-white/10 bg-[#141821] p-3">
         <div className="mb-2 flex items-center justify-between px-1">
           <span className="text-[11px] font-bold uppercase tracking-wider text-[#98A2B3]">
             Room Walk Progress
@@ -553,7 +566,7 @@ export function StepPhotoCapture({
             {rooms.filter((r) => r.tasks.length > 0).length} / {rooms.length} rooms have clues
           </span>
         </div>
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        <div className="scrollbar-dark flex gap-2 overflow-x-auto pb-1">
           {rooms.map((room, idx) => {
             const isSelected = room.slug === activeRoom.slug;
             const hasClues = room.tasks.length > 0;
@@ -567,7 +580,7 @@ export function StepPhotoCapture({
                 key={room.slug}
                 type="button"
                 onClick={() => onSelectRoom(room.slug)}
-                className={`flex shrink-0 items-center gap-2 rounded-xl border px-3.5 py-2.5 text-left transition ${
+                className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-left transition ${
                   isSelected
                     ? "border-[#E5B85B] bg-[#1B202C]"
                     : hasClues
@@ -595,10 +608,10 @@ export function StepPhotoCapture({
                   )}
                 </span>
                 <div>
-                  <div className="text-xs font-bold text-[#F5F7FA]">
+                  <div className="whitespace-nowrap text-xs font-bold text-[#F5F7FA]">
                     {room.name}
                   </div>
-                  <div className="text-[10px] text-[#98A2B3]">
+                  <div className="whitespace-nowrap text-[10px] text-[#98A2B3]">
                     {roomBgJob
                       ? "Generating..."
                       : `${photoCount} photo${photoCount === 1 ? "" : "s"} · ${room.tasks.length} clue${room.tasks.length === 1 ? "" : "s"}`}
@@ -610,375 +623,484 @@ export function StepPhotoCapture({
         </div>
       </section>
 
-      {/* Camera / Upload Card for Active Room */}
-      <section className="rounded-[24px] border border-white/10 bg-[#141821] p-5 sm:p-6">
-        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#E5B85B]">
-              <Sparkles className="h-3.5 w-3.5" />
-              {activeRoom.name} · Photo Capture
-            </div>
-            <h2 className="mt-0.5 text-lg font-bold tracking-tight">
-              Snap 2–4 photos of {activeRoom.name}
-            </h2>
-          </div>
-          <span className="font-mono-tabular rounded-full border border-white/10 bg-[#0C0E13] px-3 py-1 text-xs font-semibold text-[#CBD5E1]">
-            {totalPhotoCount} / 6 photos
-          </span>
-        </div>
+      {/* Mobile Tab Switcher: Photos & AI vs Clues (keeps both above the fold on phones) */}
+      <div
+        role="tablist"
+        aria-label={`${activeRoom.name} workspace`}
+        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/10 bg-[#141821] p-1.5 lg:hidden"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePane === "photos"}
+          onClick={() => setMobilePane("photos")}
+          className={`flex h-10 items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition ${
+            mobilePane === "photos"
+              ? "bg-[#1B202C] text-[#F5F7FA] ring-1 ring-[#E5B85B]/50"
+              : "text-[#98A2B3] hover:text-white"
+          }`}
+        >
+          <Camera className="h-3.5 w-3.5 text-[#E5B85B]" />
+          Photos &amp; AI ({totalPhotoCount})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePane === "clues"}
+          onClick={() => setMobilePane("clues")}
+          className={`flex h-10 items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition ${
+            mobilePane === "clues"
+              ? "bg-[#1B202C] text-[#F5F7FA] ring-1 ring-[#E5B85B]/50"
+              : "text-[#98A2B3] hover:text-white"
+          }`}
+        >
+          <ListChecks className="h-3.5 w-3.5 text-[#34D399]" />
+          Clues ({activeRoom.tasks.length})
+          {isDirty && (
+            <span className="h-2 w-2 rounded-full bg-[#E5B85B]" title="Unsaved edits" />
+          )}
+        </button>
+      </div>
 
-        <p className="mb-4 text-xs leading-relaxed text-[#98A2B3]">
-          Stand in the doorway for 1–2 wide shots, then take 1–2 close-ups of
-          bookshelves, framed art, spice racks, clocks, or appliances.
-          {activeRoom.subtitle ? ` Suggested focus: ${activeRoom.subtitle}.` : ""}
-        </p>
-
-        {/* Mobile-first Camera + Gallery buttons */}
-        <div className="mb-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          <label
-            className={`flex h-12 cursor-pointer items-center justify-center gap-2 rounded-2xl border border-[#E5B85B]/45 bg-[#E5B85B]/12 px-4 text-xs font-bold text-[#F5E0A8] transition hover:bg-[#E5B85B]/20 ${
-              photoBusy || totalPhotoCount >= 6 ? "pointer-events-none opacity-50" : ""
-            }`}
-          >
-            <Camera className="h-4 w-4 text-[#E5B85B]" />
-            {photoBusy ? "Processing Photo..." : "Take Photo with Camera"}
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              disabled={photoBusy || totalPhotoCount >= 6}
-              onChange={handlePhotoSelect}
-              className="hidden"
-            />
-          </label>
-
-          <label
-            className={`flex h-12 cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/15 bg-[#1B202C] px-4 text-xs font-semibold text-[#F5F7FA] transition hover:border-white/30 ${
-              photoBusy || totalPhotoCount >= 6 ? "pointer-events-none opacity-50" : ""
-            }`}
-          >
-            <ImagePlus className="h-4 w-4 text-[#98A2B3]" />
-            Upload from Photo Library
-            <input
-              type="file"
-              accept="image/*"
-              multiple
-              disabled={photoBusy || totalPhotoCount >= 6}
-              onChange={handlePhotoSelect}
-              className="hidden"
-            />
-          </label>
-        </div>
-
-        {/* Thumbnails */}
-        {mode === "supabase" && storedPhotoUrls.length > 0 && (
-          <div className="mb-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
-            {storedPhotoUrls.map((url, idx) => (
-              <div
-                key={url}
-                className="relative aspect-[4/3] overflow-hidden rounded-xl border border-white/15 bg-[#0C0E13]"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={url}
-                  alt={`${activeRoom.name} photo ${idx + 1}`}
-                  onClick={() => setLightboxUrl(url)}
-                  className="h-full w-full cursor-zoom-in object-cover"
-                />
-                <button
-                  type="button"
-                  onClick={() => setLightboxUrl(url)}
-                  aria-label="Zoom photo"
-                  className="absolute bottom-1 left-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black"
-                >
-                  <Expand className="h-3 w-3" />
-                </button>
-                <button
-                  type="button"
-                  disabled={photoBusy}
-                  onClick={() => void handleDeleteStoredPhoto(url)}
-                  aria-label="Remove photo"
-                  className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/75 text-white hover:bg-red-600"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
+      {/* Desktop 2-Column Split (Photos left, Clues right) / Mobile Tabbed Panes */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[410px_1fr] lg:items-start">
+        {/* LEFT COLUMN: Camera / Upload Card for Active Room */}
+        <section
+          className={`${
+            mobilePane === "photos" ? "block" : "hidden lg:block"
+          } rounded-[24px] border border-white/10 bg-[#141821] p-4 sm:p-5 lg:sticky lg:top-[120px]`}
+        >
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#E5B85B]">
+                <Sparkles className="h-3.5 w-3.5" />
+                {activeRoom.name} · Photo Capture
               </div>
-            ))}
-          </div>
-        )}
-
-        {mode !== "supabase" && localPhotos.length > 0 && (
-          <div className="mb-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
-            {localPhotos.map((p, idx) => (
-              <div
-                key={`${p.name}-${idx}`}
-                className="relative aspect-[4/3] overflow-hidden rounded-xl border border-white/15 bg-[#0C0E13]"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={p.previewUrl}
-                  alt={p.name}
-                  onClick={() => setLightboxUrl(p.previewUrl)}
-                  className="h-full w-full cursor-zoom-in object-cover"
-                />
-                <button
-                  type="button"
-                  onClick={() =>
-                    setLocalPhotosByRoom((prev) => ({
-                      ...prev,
-                      [activeRoom.slug]: (prev[activeRoom.slug] ?? []).filter(
-                        (_, i) => i !== idx,
-                      ),
-                    }))
-                  }
-                  aria-label="Remove photo"
-                  className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/75 text-white hover:bg-red-600"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Host Notes + Quick Chips */}
-        <div className="mb-4">
-          <label
-            htmlFor="room-host-notes"
-            className="mb-1.5 block text-[11px] font-semibold text-[#98A2B3]"
-          >
-            Optional guidance for the AI (what to focus on or ignore):
-          </label>
-          <input
-            id="room-host-notes"
-            type="text"
-            value={hostNotes}
-            onChange={(e) => setHostNotes(e.target.value)}
-            placeholder="e.g. Ignore the dining table — focus on the bookshelf & framed art"
-            className="h-11 w-full rounded-xl border border-white/10 bg-[#0C0E13] px-3.5 text-xs text-[#F5F7FA] placeholder:text-[#667085] focus:border-[#E5B85B] focus:outline-none"
-          />
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {PHOTO_NOTE_CHIPS.map((chip) => (
-              <button
-                key={chip}
-                type="button"
-                onClick={() => appendNoteChip(chip)}
-                className="rounded-full border border-white/10 bg-[#0C0E13] px-2.5 py-1 text-[11px] text-[#98A2B3] transition hover:border-[#E5B85B]/40 hover:text-[#F5F7FA]"
-              >
-                + {chip}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Difficulty Selector */}
-        <div className="mb-4">
-          <div className="mb-1.5 text-[11px] font-semibold text-[#98A2B3]">
-            Puzzle difficulty &amp; vibe:
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            {DIFFICULTY_OPTIONS.map((opt) => {
-              const selected = difficulty === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onDifficultyChange(opt.id)}
-                  className={`rounded-xl border px-3 py-2 text-left transition ${
-                    selected
-                      ? "border-[#E5B85B]/60 bg-[#E5B85B]/12 text-[#F5F7FA]"
-                      : "border-white/10 bg-[#0C0E13] text-[#98A2B3] hover:border-white/25"
-                  }`}
-                >
-                  <div className="text-xs font-bold">{opt.label}</div>
-                  <div className="mt-0.5 text-[10px] text-[#98A2B3]">
-                    {opt.desc}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Generate CTA */}
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            disabled={totalPhotoCount === 0 || isRoomGenerating || photoBusy}
-            onClick={() => void handleGenerateDrafts()}
-            className="btn-gold inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-sm font-bold sm:flex-initial"
-          >
-            {isRoomGenerating ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                {activeBgJob?.stage || aiStage || "Generating Clues..."}
-              </>
-            ) : activeRoom.tasks.length > 0 ? (
-              <>
-                <RefreshCw className="h-4 w-4" />
-                Regenerate {activeRoom.name} Clues
-              </>
-            ) : (
-              <>
-                <Sparkles className="h-4 w-4" />
-                Generate 3–5 Clues from Photos
-              </>
-            )}
-          </button>
-          <span className="text-[11px] text-[#667085]">
-            Powered by {geminiModel}
-          </span>
-        </div>
-      </section>
-
-      {/* Drafted / Editable Clues for Active Room */}
-      <section className="rounded-[24px] border border-white/10 bg-[#141821] p-5 sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-[#E5B85B]">
-              {activeRoom.name} Clues ({activeRoom.tasks.length})
+              <h2 className="mt-0.5 text-base font-bold tracking-tight sm:text-lg">
+                Snap 2–4 photos of {activeRoom.name}
+              </h2>
             </div>
-            <p className="mt-0.5 text-xs text-[#98A2B3]">
-              Check that every prompt and answer matches what&apos;s physically in your room.
-            </p>
+            <span className="font-mono-tabular rounded-full border border-white/10 bg-[#0C0E13] px-2.5 py-0.5 text-xs font-semibold text-[#CBD5E1]">
+              {totalPhotoCount} / 6
+            </span>
           </div>
-          <div className="flex items-center gap-2">
+
+          <p className="mb-3.5 text-xs leading-relaxed text-[#98A2B3]">
+            1–2 wide doorway shots + 1–2 close-ups of shelves, art, or appliances.
+            {activeRoom.subtitle ? ` Focus: ${activeRoom.subtitle}.` : ""}
+          </p>
+
+          {/* Mobile-first Camera + Gallery buttons */}
+          <div className="mb-3.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+            <label
+              className={`flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E5B85B]/45 bg-[#E5B85B]/12 px-3.5 text-xs font-bold text-[#F5E0A8] transition hover:bg-[#E5B85B]/20 ${
+                photoBusy || totalPhotoCount >= 6 ? "pointer-events-none opacity-50" : ""
+              }`}
+            >
+              <Camera className="h-4 w-4 shrink-0 text-[#E5B85B]" />
+              {photoBusy ? "Processing..." : "Take Photo"}
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                disabled={photoBusy || totalPhotoCount >= 6}
+                onChange={handlePhotoSelect}
+                className="hidden"
+              />
+            </label>
+
+            <label
+              className={`flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#1B202C] px-3.5 text-xs font-semibold text-[#F5F7FA] transition hover:border-white/30 ${
+                photoBusy || totalPhotoCount >= 6 ? "pointer-events-none opacity-50" : ""
+              }`}
+            >
+              <ImagePlus className="h-4 w-4 shrink-0 text-[#98A2B3]" />
+              Photo Library
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                disabled={photoBusy || totalPhotoCount >= 6}
+                onChange={handlePhotoSelect}
+                className="hidden"
+              />
+            </label>
+          </div>
+
+          {/* Thumbnails */}
+          {mode === "supabase" && storedPhotoUrls.length > 0 && (
+            <div className="mb-3.5 grid grid-cols-3 gap-2">
+              {storedPhotoUrls.map((url, idx) => (
+                <div
+                  key={url}
+                  className="relative aspect-[4/3] overflow-hidden rounded-xl border border-white/15 bg-[#0C0E13]"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={url}
+                    alt={`${activeRoom.name} photo ${idx + 1}`}
+                    onClick={() => setLightboxUrl(url)}
+                    className="h-full w-full cursor-zoom-in object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setLightboxUrl(url)}
+                    aria-label="Zoom photo"
+                    className="absolute bottom-1 left-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black"
+                  >
+                    <Expand className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={photoBusy}
+                    onClick={() => void handleDeleteStoredPhoto(url)}
+                    aria-label="Remove photo"
+                    className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/75 text-white hover:bg-red-600"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {mode !== "supabase" && localPhotos.length > 0 && (
+            <div className="mb-3.5 grid grid-cols-3 gap-2">
+              {localPhotos.map((p, idx) => (
+                <div
+                  key={`${p.name}-${idx}`}
+                  className="relative aspect-[4/3] overflow-hidden rounded-xl border border-white/15 bg-[#0C0E13]"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={p.previewUrl}
+                    alt={p.name}
+                    onClick={() => setLightboxUrl(p.previewUrl)}
+                    className="h-full w-full cursor-zoom-in object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLocalPhotosByRoom((prev) => ({
+                        ...prev,
+                        [activeRoom.slug]: (prev[activeRoom.slug] ?? []).filter(
+                          (_, i) => i !== idx,
+                        ),
+                      }))
+                    }
+                    aria-label="Remove photo"
+                    className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/75 text-white hover:bg-red-600"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Collapsible AI Tuning (Difficulty + Notes) so Generate stays above the fold */}
+          <div className="mb-3.5 rounded-xl border border-white/10 bg-[#0C0E13]/80">
             <button
               type="button"
-              onClick={addManualTask}
-              className="inline-flex h-9 items-center gap-1 rounded-xl border border-white/12 bg-[#1B202C] px-3 text-xs font-semibold text-[#F5F7FA] hover:border-white/25"
+              aria-expanded={tuningOpen}
+              onClick={() => setTuningOpen((v) => !v)}
+              className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-xs"
             >
-              <Plus className="h-3.5 w-3.5" />
-              Add Manual Clue
+              <span className="flex min-w-0 items-center gap-2 text-[#CBD5E1]">
+                <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-[#E5B85B]" />
+                <span className="truncate font-semibold">
+                  {currentDifficultyLabel}
+                  {hostNotes.trim() ? " · Custom notes added" : " · AI tuning & notes"}
+                </span>
+              </span>
+              {tuningOpen ? (
+                <ChevronUp className="h-4 w-4 shrink-0 text-[#98A2B3]" />
+              ) : (
+                <ChevronDown className="h-4 w-4 shrink-0 text-[#98A2B3]" />
+              )}
             </button>
-            {isDirty && (
-              <button
-                type="button"
-                disabled={savingTasks}
-                onClick={() => void handleSaveEdits()}
-                className="btn-gold inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold"
-              >
-                <Save className="h-3.5 w-3.5" />
-                {savingTasks ? "Saving..." : "Save Edits"}
-              </button>
+
+            {tuningOpen && (
+              <div className="flex flex-col gap-3 border-t border-white/8 p-3">
+                <div>
+                  <div className="mb-1.5 text-[11px] font-semibold text-[#98A2B3]">
+                    Puzzle difficulty &amp; vibe:
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {DIFFICULTY_OPTIONS.map((opt) => {
+                      const selected = difficulty === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onDifficultyChange(opt.id)}
+                          className={`rounded-xl border px-2.5 py-2 text-left transition ${
+                            selected
+                              ? "border-[#E5B85B]/60 bg-[#E5B85B]/12 text-[#F5F7FA]"
+                              : "border-white/10 bg-[#141821] text-[#98A2B3] hover:border-white/25"
+                          }`}
+                        >
+                          <div className="text-[11px] font-bold">{opt.label}</div>
+                          <div className="mt-0.5 text-[10px] leading-tight text-[#98A2B3]">
+                            {opt.desc}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="room-host-notes"
+                    className="mb-1.5 block text-[11px] font-semibold text-[#98A2B3]"
+                  >
+                    Optional guidance for the AI:
+                  </label>
+                  <input
+                    id="room-host-notes"
+                    type="text"
+                    value={hostNotes}
+                    onChange={(e) => setHostNotes(e.target.value)}
+                    placeholder="e.g. Ignore dining table — focus on bookshelf"
+                    className="h-10 w-full rounded-xl border border-white/10 bg-[#141821] px-3 text-xs text-[#F5F7FA] placeholder:text-[#667085] focus:border-[#E5B85B] focus:outline-none"
+                  />
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {PHOTO_NOTE_CHIPS.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => appendNoteChip(chip)}
+                        className="rounded-full border border-white/10 bg-[#141821] px-2.5 py-1 text-[10px] text-[#98A2B3] transition hover:border-[#E5B85B]/40 hover:text-[#F5F7FA]"
+                      >
+                        + {chip}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
             )}
           </div>
-        </div>
 
-        {activeRoom.tasks.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-white/15 bg-[#0C0E13]/60 p-8 text-center">
-            <Camera className="mx-auto mb-2.5 h-7 w-7 text-[#667085]" />
-            <p className="text-sm font-semibold text-[#CBD5E1]">
-              No clues drafted for {activeRoom.name} yet
-            </p>
-            <p className="mt-1 text-xs text-[#98A2B3]">
-              Take or upload 2–4 photos above and click{" "}
-              <strong>Generate 3–5 Clues from Photos</strong>, or add a clue manually.
-            </p>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-3">
-            {activeRoom.tasks.map((task, idx) => (
-              <div
-                key={task.id}
-                className="rounded-2xl border border-white/10 bg-[#0C0E13] p-4"
+          {/* Generate CTA */}
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              disabled={totalPhotoCount === 0 || isRoomGenerating || photoBusy}
+              onClick={() => void handleGenerateDrafts()}
+              className="btn-gold inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold sm:text-sm"
+            >
+              {isRoomGenerating ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  {activeBgJob?.stage || aiStage || "Generating Clues..."}
+                </>
+              ) : activeRoom.tasks.length > 0 ? (
+                <>
+                  <RefreshCw className="h-4 w-4" />
+                  Regenerate {activeRoom.name} Clues
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-4 w-4" />
+                  Generate 3–5 Clues from Photos
+                </>
+              )}
+            </button>
+            <div className="flex items-center justify-between text-[11px] text-[#667085]">
+              <span>
+                {totalPhotoCount === 0
+                  ? "Add at least 1 photo to enable AI drafting"
+                  : `Powered by ${geminiModel}`}
+              </span>
+              <button
+                type="button"
+                onClick={addManualTask}
+                className="font-semibold text-[#E5B85B] hover:underline lg:hidden"
               >
-                <div className="mb-2.5 flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                Or add manual clue →
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* RIGHT COLUMN: Drafted / Editable Clues for Active Room */}
+        <section
+          className={`${
+            mobilePane === "clues" ? "block" : "hidden lg:block"
+          } rounded-[24px] border border-white/10 bg-[#141821] p-4 sm:p-5`}
+        >
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+            <div>
+              <div className="text-xs font-bold uppercase tracking-wider text-[#E5B85B]">
+                {activeRoom.name} Clues ({activeRoom.tasks.length})
+              </div>
+              <p className="mt-0.5 text-xs text-[#98A2B3]">
+                Verify each prompt and accepted answer while standing in the room.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={addManualTask}
+                className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5B85B]/35 bg-[#E5B85B]/10 px-3 text-xs font-bold text-[#F5E0A8] transition hover:bg-[#E5B85B]/20"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Manual Clue
+              </button>
+              {isDirty && (
+                <button
+                  type="button"
+                  disabled={savingTasks}
+                  onClick={() => void handleSaveEdits()}
+                  className="btn-gold inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-bold"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  {savingTasks ? "Saving..." : "Save Edits"}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {activeRoom.tasks.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-white/15 bg-[#0C0E13]/60 p-8 text-center">
+              <Camera className="mx-auto mb-2.5 h-7 w-7 text-[#667085]" />
+              <p className="text-sm font-semibold text-[#CBD5E1]">
+                No clues drafted for {activeRoom.name} yet
+              </p>
+              <p className="mt-1 text-xs text-[#98A2B3]">
+                Snap 2–4 photos to draft with AI, or tap{" "}
+                <strong>Add Manual Clue</strong> above.
+              </p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {activeRoom.tasks.map((task, idx) => (
+                <div
+                  key={task.id}
+                  className="rounded-2xl border border-white/10 bg-[#0C0E13] p-3.5 sm:p-4"
+                >
+                  {/* Row 1: Number badge + Full-width editable title (never squeezed on mobile) */}
+                  <div className="mb-2 flex items-center gap-2">
                     <span className="font-mono-tabular flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#1B202C] text-xs font-bold text-[#E5B85B]">
-                      0{idx + 1}
+                      {String(idx + 1).padStart(2, "0")}
                     </span>
                     <input
                       type="text"
+                      aria-label={`Clue ${idx + 1} title`}
                       value={task.title}
                       onChange={(e) =>
                         updateTask(task.id, { title: e.target.value })
                       }
-                      className="h-8 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 text-sm font-bold text-[#F5F7FA] hover:border-white/10 focus:border-[#E5B85B] focus:bg-[#141821] focus:outline-none"
+                      placeholder="Clue title..."
+                      className="h-8 min-w-0 flex-1 rounded-lg border border-white/8 bg-[#141821]/60 px-2.5 text-sm font-bold text-[#F5F7FA] focus:border-[#E5B85B] focus:bg-[#141821] focus:outline-none"
                     />
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <span className="rounded-full border border-[#E5B85B]/30 bg-[#E5B85B]/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#E5B85B]">
-                      {TASK_TYPE_LABELS[task.taskType ?? task.inputType ?? "text"]}
-                    </span>
-                    {task.mediaClue && (
-                      <span className="rounded-full border border-[#34D399]/30 bg-[#34D399]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#34D399]">
-                        Photo Crop
+
+                  {/* Row 2: Type badges + Swap / Delete actions */}
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-full border border-[#E5B85B]/30 bg-[#E5B85B]/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#E5B85B]">
+                        {TASK_TYPE_LABELS[task.taskType ?? task.inputType ?? "text"]}
                       </span>
-                    )}
-                    <button
-                      type="button"
-                      disabled={totalPhotoCount === 0 || aiBusy || Boolean(swappingTaskId)}
-                      onClick={() => void handleSwapSingleTask(task)}
-                      title="Swap this single clue with a fresh AI idea"
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/10 bg-[#1B202C] px-2 text-[11px] font-semibold text-[#98A2B3] hover:border-[#E5B85B]/40 hover:text-white disabled:opacity-40"
-                    >
-                      {swappingTaskId === task.id ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <RefreshCw className="h-3 w-3" />
+                      {task.mediaClue && (
+                        <span className="rounded-full border border-[#34D399]/30 bg-[#34D399]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#34D399]">
+                          Photo Crop
+                        </span>
                       )}
-                      Swap
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteTask(task.id)}
-                      aria-label="Delete clue"
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#98A2B3] hover:bg-white/5 hover:text-[#FCA5A5]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                <textarea
-                  rows={2}
-                  value={task.prompt}
-                  onChange={(e) =>
-                    updateTask(task.id, { prompt: e.target.value })
-                  }
-                  placeholder="Write the puzzle prompt guests will read..."
-                  className="mb-3 w-full rounded-xl border border-white/10 bg-[#141821] p-3 text-xs leading-relaxed text-[#CBD5E1] focus:border-[#E5B85B] focus:outline-none"
-                />
-
-                <div className="flex flex-col gap-1">
-                  <label className="text-[10px] font-semibold uppercase tracking-wider text-[#667085]">
-                    Accepted Answers (comma-separated)
-                  </label>
-                  <input
-                    type="text"
-                    value={task.acceptedAnswers.join(", ")}
-                    onChange={(e) =>
-                      updateTask(task.id, {
-                        acceptedAnswers: e.target.value
-                          .split(",")
-                          .map((s) => s.trim())
-                          .filter(Boolean),
-                      })
-                    }
-                    placeholder="e.g. 1984, nineteen eighty four"
-                    className="font-mono-tabular h-9 w-full rounded-xl border border-white/10 bg-[#141821] px-3 text-xs text-[#34D399] focus:border-[#E5B85B] focus:outline-none"
-                  />
-                </div>
-
-                {task.physicalDependencies.length > 0 && (
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
-                    {task.physicalDependencies.map((dep) => (
-                      <span
-                        key={dep}
-                        className="inline-flex items-center gap-1 rounded-md bg-[#E5B85B]/10 px-2 py-0.5 text-[11px] text-[#E5B85B]"
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={totalPhotoCount === 0 || aiBusy || Boolean(swappingTaskId)}
+                        onClick={() => void handleSwapSingleTask(task)}
+                        title="Swap this single clue with a fresh AI idea"
+                        className="inline-flex h-7 items-center gap-1 rounded-lg border border-white/10 bg-[#1B202C] px-2 text-[11px] font-semibold text-[#98A2B3] hover:border-[#E5B85B]/40 hover:text-white disabled:opacity-40"
                       >
-                        <AlertTriangle className="h-3 w-3" />
-                        {dep}
-                      </span>
-                    ))}
+                        {swappingTaskId === task.id ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <RefreshCw className="h-3 w-3" />
+                        )}
+                        Swap
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteTask(task.id)}
+                        aria-label="Delete clue"
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#98A2B3] hover:bg-white/5 hover:text-[#FCA5A5]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+
+                  <textarea
+                    rows={3}
+                    value={task.prompt}
+                    onChange={(e) =>
+                      updateTask(task.id, { prompt: e.target.value })
+                    }
+                    placeholder="Write the puzzle prompt guests will read..."
+                    className="textarea-autogrow scrollbar-dark mb-3 min-h-[76px] w-full rounded-xl border border-white/10 bg-[#141821] p-3 text-xs leading-relaxed text-[#CBD5E1] focus:border-[#E5B85B] focus:outline-none"
+                  />
+
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-[#667085]">
+                      Accepted Answers (comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={task.acceptedAnswers.join(", ")}
+                      onChange={(e) =>
+                        updateTask(task.id, {
+                          acceptedAnswers: e.target.value
+                            .split(",")
+                            .map((s) => s.trim())
+                            .filter(Boolean),
+                        })
+                      }
+                      placeholder="e.g. 1984, nineteen eighty four"
+                      className="font-mono-tabular h-9 w-full rounded-xl border border-white/10 bg-[#141821] px-3 text-xs text-[#34D399] focus:border-[#E5B85B] focus:outline-none"
+                    />
+                  </div>
+
+                  {task.physicalDependencies.length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {task.physicalDependencies.map((dep) => (
+                        <span
+                          key={dep}
+                          className="inline-flex items-center gap-1 rounded-md bg-[#E5B85B]/10 px-2 py-0.5 text-[11px] text-[#E5B85B]"
+                        >
+                          <AlertTriangle className="h-3 w-3 shrink-0" />
+                          {dep}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {isDirty && (
+            <div className="sticky bottom-20 z-20 mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#E5B85B]/45 bg-[#1B202C]/95 px-4 py-2.5 shadow-xl backdrop-blur">
+              <span className="text-xs font-semibold text-[#F5E0A8]">
+                You have unsaved edits in {activeRoom.name}
+              </span>
+              <button
+                type="button"
+                disabled={savingTasks}
+                onClick={() => void handleSaveEdits()}
+                className="btn-gold inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold"
+              >
+                <Save className="h-3.5 w-3.5" />
+                {savingTasks ? "Saving..." : "Save Edits"}
+              </button>
+            </div>
+          )}
+        </section>
+      </div>
       {/* Tap-to-Zoom Photo Lightbox */}
       {lightboxUrl && (
         <div
