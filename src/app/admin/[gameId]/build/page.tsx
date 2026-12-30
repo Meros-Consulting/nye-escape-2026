@@ -522,6 +522,7 @@ export default function RoomBuildWizardPage({
       guideTitle={currentGuide.title}
       guideSummary={currentGuide.summary}
       guideTips={currentGuide.tips}
+      wide={step === 3}
       notice={notice}
       error={error}
       footer={footer}

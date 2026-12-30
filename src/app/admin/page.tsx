@@ -397,14 +397,14 @@ export default function MyEscapesDashboardPage() {
                       {game.status === "setup" ? (
                         <Link
                           href={`/admin/${game.id}/build?step=${Math.min(5, Math.max(3, game.buildStep || 3))}`}
-                          className="btn-gold inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-bold"
+                          className="btn-gold inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-bold"
                         >
                           Continue Setup (Step {Math.min(5, Math.max(3, game.buildStep || 3))}/5)
                         </Link>
                       ) : (
                         <Link
                           href={`/admin/${game.id}`}
-                          className="btn-gold inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-bold"
+                          className="btn-gold inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-bold"
                         >
                           Open Console
                         </Link>

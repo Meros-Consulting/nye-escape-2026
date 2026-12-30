@@ -22,6 +22,7 @@ interface RoomBuildShellProps {
   guideSummary: string;
   guideTips?: string[];
   defaultGuideOpen?: boolean;
+  wide?: boolean;
   children: ReactNode;
   footer?: ReactNode;
   notice?: string | null;
@@ -36,7 +37,8 @@ export function RoomBuildShell({
   guideTitle,
   guideSummary,
   guideTips,
-  defaultGuideOpen = true,
+  defaultGuideOpen = false,
+  wide = false,
   children,
   footer,
   notice,
@@ -44,16 +46,19 @@ export function RoomBuildShell({
 }: RoomBuildShellProps) {
   const [guideOpen, setGuideOpen] = useState(defaultGuideOpen);
   const meta = BUILD_STEPS.find((s) => s.step === currentStep) ?? BUILD_STEPS[0];
+  const containerWidth = wide ? "max-w-6xl" : "max-w-4xl";
 
   return (
     <div className="flex min-h-dvh flex-col bg-[#0C0E13] text-[#F5F7FA]">
       {/* Sticky Top Header + 5-Step Progress Bar */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#141821]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div
+          className={`mx-auto flex ${containerWidth} items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6 sm:py-3`}
+        >
           <div className="flex min-w-0 items-center gap-2.5">
             <Link
               href="/admin"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#1B202C] text-[#98A2B3] transition hover:text-white"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#1B202C] text-[#98A2B3] transition hover:text-white sm:h-9 sm:w-9"
               title="Save & Exit to My Escapes"
             >
               <ArrowLeft className="h-4 w-4" />
@@ -61,9 +66,9 @@ export function RoomBuildShell({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#E5B85B]">
                 <Sparkles className="h-3 w-3 shrink-0" />
-                <span>Step {currentStep} of 5</span>
+                <span className="whitespace-nowrap">Step {currentStep} of 5</span>
                 {escapeTitle && (
-                  <span className="truncate font-normal normal-case tracking-normal text-[#98A2B3]">
+                  <span className="hidden truncate font-normal normal-case tracking-normal text-[#98A2B3] sm:inline">
                     · {escapeTitle}
                   </span>
                 )}
@@ -76,7 +81,7 @@ export function RoomBuildShell({
 
           <Link
             href="/admin"
-            className="shrink-0 rounded-xl border border-white/10 bg-[#1B202C] px-3 py-1.5 text-xs font-semibold text-[#98A2B3] transition hover:text-white"
+            className="shrink-0 whitespace-nowrap rounded-xl border border-white/10 bg-[#1B202C] px-3 py-1.5 text-xs font-semibold text-[#98A2B3] transition hover:text-white"
           >
             Save &amp; Exit
           </Link>
@@ -86,7 +91,7 @@ export function RoomBuildShell({
         <div className="border-t border-white/8 bg-[#0C0E13]/70">
           <nav
             aria-label="Room build steps"
-            className="mx-auto grid max-w-4xl grid-cols-5 gap-1 px-3 py-2 sm:gap-2 sm:px-6"
+            className={`mx-auto flex ${containerWidth} items-center gap-1.5 px-3 py-1.5 sm:grid sm:grid-cols-5 sm:gap-2 sm:px-6 sm:py-2`}
           >
             {BUILD_STEPS.map((item) => {
               const isCurrent = item.step === currentStep;
@@ -116,10 +121,10 @@ export function RoomBuildShell({
                   <span
                     className={`truncate text-[11px] font-semibold ${
                       isCurrent
-                        ? "text-[#F5F7FA]"
+                        ? "inline text-[#F5F7FA]"
                         : isCompleted
-                          ? "text-[#A7F3D0]"
-                          : "text-[#667085]"
+                          ? "hidden text-[#A7F3D0] sm:inline"
+                          : "hidden text-[#667085] sm:inline"
                     }`}
                   >
                     {item.shortTitle}
@@ -127,9 +132,9 @@ export function RoomBuildShell({
                 </>
               );
 
-              const baseClass = `flex items-center justify-center gap-1.5 rounded-xl border px-2 py-1.5 transition sm:justify-start sm:px-3 ${
+              const baseClass = `flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1 transition sm:justify-start sm:px-3 sm:py-1.5 ${
                 isCurrent
-                  ? "border-[#E5B85B]/55 bg-[#1B202C]"
+                  ? "flex-1 border-[#E5B85B]/55 bg-[#1B202C] sm:flex-initial"
                   : isCompleted
                     ? "border-[#34D399]/20 bg-[#141821]/80"
                     : "border-transparent bg-transparent"
@@ -140,6 +145,7 @@ export function RoomBuildShell({
                   <button
                     key={item.step}
                     type="button"
+                    aria-label={`Step ${item.step}: ${item.shortTitle}`}
                     onClick={() => onSelectStep(item.step)}
                     className={`${baseClass} cursor-pointer hover:border-white/25`}
                   >
@@ -149,7 +155,11 @@ export function RoomBuildShell({
               }
 
               return (
-                <div key={item.step} className={baseClass}>
+                <div
+                  key={item.step}
+                  aria-current={isCurrent ? "step" : undefined}
+                  className={baseClass}
+                >
                   {inner}
                 </div>
               );
@@ -159,32 +169,38 @@ export function RoomBuildShell({
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-5 px-4 pb-28 pt-5 sm:px-6 sm:pt-7">
-        {/* Contextual Host Guide Callout */}
-        <section className="rounded-2xl border border-[#E5B85B]/25 bg-gradient-to-br from-[#1B202C] to-[#141821] p-4 shadow-lg">
+      <main
+        className={`mx-auto flex w-full ${containerWidth} flex-1 flex-col gap-4 px-4 pb-28 pt-3.5 sm:gap-5 sm:px-6 sm:pt-5`}
+      >
+        {/* Contextual Host Guide Callout (collapsed by default to keep actions above the fold) */}
+        <section className="rounded-2xl border border-[#E5B85B]/20 bg-gradient-to-br from-[#1B202C]/90 to-[#141821] px-3.5 py-2.5 shadow-sm">
           <button
             type="button"
+            aria-expanded={guideOpen}
             onClick={() => setGuideOpen((v) => !v)}
-            className="flex w-full items-center justify-between gap-3 text-left"
+            className="flex w-full items-center justify-between gap-2.5 text-left"
           >
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#E5B85B]/15 text-[#E5B85B]">
-                <Compass className="h-4 w-4" />
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#E5B85B]/15 text-[#E5B85B]">
+                <Compass className="h-3.5 w-3.5" />
               </span>
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-widest text-[#E5B85B]">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-[#E5B85B]">
                   Host Guide
-                </div>
-                <div className="text-sm font-bold text-[#F5F7FA]">
+                </span>
+                <span className="truncate text-xs font-semibold text-[#F5F7FA] sm:text-sm">
                   {guideTitle}
-                </div>
+                </span>
               </div>
             </div>
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/5 text-[#98A2B3]">
+            <span className="flex h-7 shrink-0 items-center gap-1 rounded-lg bg-white/5 px-2 text-[11px] font-semibold text-[#98A2B3]">
+              <span className="hidden sm:inline">
+                {guideOpen ? "Hide tips" : "Tips"}
+              </span>
               {guideOpen ? (
-                <ChevronUp className="h-4 w-4" />
+                <ChevronUp className="h-3.5 w-3.5" />
               ) : (
-                <ChevronDown className="h-4 w-4" />
+                <ChevronDown className="h-3.5 w-3.5" />
               )}
             </span>
           </button>
@@ -232,7 +248,9 @@ export function RoomBuildShell({
       {/* Sticky Bottom Action Bar */}
       {footer && (
         <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#141821]/95 backdrop-blur">
-          <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div
+            className={`mx-auto flex ${containerWidth} items-center justify-between gap-3 px-4 py-3 sm:px-6`}
+          >
             {footer}
           </div>
         </div>
